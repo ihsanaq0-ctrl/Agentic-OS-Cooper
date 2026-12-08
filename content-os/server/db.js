@@ -319,6 +319,24 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_briefings_date ON briefings(created_at DESC);
+
+-- ── Outbound Sent Mail Audit Log ─────────────────────────────────
+CREATE TABLE IF NOT EXISTS sent_emails (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,                         -- gmail | smtp
+  from_addr TEXT,
+  to_addrs TEXT NOT NULL,                         -- JSON array
+  cc_addrs TEXT NOT NULL DEFAULT '[]',
+  bcc_addrs TEXT NOT NULL DEFAULT '[]',
+  subject TEXT NOT NULL,
+  body_preview TEXT,
+  message_id TEXT,
+  thread_id TEXT,
+  status TEXT NOT NULL DEFAULT 'sent',            -- sent | failed
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sent_emails_created ON sent_emails(created_at DESC);
 `);
 
 // Lightweight migrations for DBs created before the v2 columns existed.
@@ -349,20 +367,22 @@ const DEFAULT_SETTINGS = {
   brand_voice: "Ihsan Ullah — AI/ML engineer based in Peshawar, Pakistan. Clear, confident, and concise. Grounded in real engineering: multi-agent systems, RAG pipelines, AI security. No hype, no invented claims.",
   niche_keywords: JSON.stringify(["AI", "machine learning", "multi-agent systems", "RAG", "LLM", "AI security", "agentic AI", "automation", "LLM agents"]),
   // v2: research / voice / content-image / agentic assistant
-  research_model: "perplexity/sonar",
-  assistant_model: config.defaults.textModel,
+  research_model: config.geminiApiKey ? "gemini-3.5-flash" : (config.nvidiaApiKey ? config.nvidiaModel : (config.groqApiKey ? "groq/compound" : "openrouter/free")),
+  assistant_model: config.nvidiaApiKey ? config.nvidiaModel : config.defaults.textModel,
   // Fast, conversational model for the assistant's instant replies. Tool-capable
   // and low-latency so plain chat feels immediate.
-  assistant_fast_model: config.geminiApiKey ? "gemini-3.5-flash-lite" : (config.groqApiKey ? "openai/gpt-oss-120b" : "google/gemini-2.0-flash-001"),
+  assistant_fast_model: config.geminiApiKey ? "gemini-3.5-flash-lite" : (config.nvidiaApiKey ? config.nvidiaModel : (config.groqApiKey ? "openai/gpt-oss-120b" : "openrouter/free")),
   // Dedicated image model (honors aspect_ratio via the OpenRouter image API).
   image_content_model: "google/gemini-2.5-flash-image",
   transcribe_model: config.groqApiKey ? "whisper-large-v3" : "openai/whisper-large-v3",
-  tts_provider: (config.googleTtsApiKey || config.geminiApiKey) ? "google" : "openrouter",
-  tts_model: (config.googleTtsApiKey || config.geminiApiKey) ? "en-US-Journey-F" : "tts-1",
-  tts_voice: (config.googleTtsApiKey || config.geminiApiKey) ? "en-US-Journey-F" : "alloy",
+  tts_provider: config.geminiApiKey ? "gemini_studio" : (config.googleTtsApiKey ? "google" : "openrouter"),
+  tts_model: config.geminiApiKey ? "gemini-3.1-flash-tts-preview" : (config.googleTtsApiKey ? "en-US-Journey-F" : "tts-1"),
+  tts_voice: config.geminiApiKey ? "Charon" : (config.googleTtsApiKey ? "en-US-Journey-F" : "alloy"),
   // Auto-update cadence (hours) for Gmail mail + expense polling. Minimum 1;
   // "0" disables the background poller.
   auto_update_hours: "6",
+  // Outbound email routing preference: auto | gmail | smtp
+  mail_send_provider: "auto",
 };
 
 const getSettingStmt = db.prepare("SELECT value FROM app_settings WHERE key = ?");
@@ -402,6 +422,11 @@ if (config.groqApiKey && getSettingStmt.get("transcribe_model")?.value === "open
 // Repair invalid gemini-2.5-flash fast model name
 if (getSettingStmt.get("assistant_fast_model")?.value === "google/gemini-2.5-flash") {
   setSettingStmt.run("assistant_fast_model", DEFAULT_SETTINGS.assistant_fast_model);
+}
+
+// Replace legacy paid `perplexity/sonar` default when free Gemini / NVIDIA research is available
+if (getSettingStmt.get("research_model")?.value === "perplexity/sonar" && (config.geminiApiKey || config.nvidiaApiKey)) {
+  setSettingStmt.run("research_model", DEFAULT_SETTINGS.research_model);
 }
 
 if (config.geminiApiKey) {
@@ -950,6 +975,43 @@ export function listUnprocessedMail(limit = 50) {
 
 export function markMailProcessed(id) {
   db.prepare("UPDATE mail_messages SET processed = 1 WHERE id = ?").run(id);
+}
+
+// ── Outbound Sent Mail Log ───────────────────────────────────────
+export function recordSentEmail(row) {
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO sent_emails
+      (id, provider, from_addr, to_addrs, cc_addrs, bcc_addrs, subject, body_preview, message_id, thread_id, status, error, created_at)
+     VALUES (@id, @provider, @from_addr, @to_addrs, @cc_addrs, @bcc_addrs, @subject, @body_preview, @message_id, @thread_id, @status, @error, @created_at)`
+  ).run({
+    id,
+    provider: row.provider || "smtp",
+    from_addr: row.from_addr ?? null,
+    to_addrs: JSON.stringify(row.to_addrs ?? []),
+    cc_addrs: JSON.stringify(row.cc_addrs ?? []),
+    bcc_addrs: JSON.stringify(row.bcc_addrs ?? []),
+    subject: row.subject ?? "(No subject)",
+    body_preview: String(row.body_preview || "").slice(0, 500),
+    message_id: row.message_id ?? null,
+    thread_id: row.thread_id ?? null,
+    status: row.status || "sent",
+    error: row.error ?? null,
+    created_at: now,
+  });
+  return db.prepare("SELECT * FROM sent_emails WHERE id = ?").get(id);
+}
+
+export function listSentEmails({ limit = 20 } = {}) {
+  return db.prepare("SELECT * FROM sent_emails ORDER BY created_at DESC LIMIT ?")
+    .all(limit)
+    .map((r) => ({
+      ...r,
+      to_addrs: JSON.parse(r.to_addrs || "[]"),
+      cc_addrs: JSON.parse(r.cc_addrs || "[]"),
+      bcc_addrs: JSON.parse(r.bcc_addrs || "[]"),
+    }));
 }
 
 // ── Transactions (expenses / income) ─────────────────────────────

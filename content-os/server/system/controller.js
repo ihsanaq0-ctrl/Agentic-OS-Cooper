@@ -1,12 +1,13 @@
-import { exec } from "child_process";
+import { exec, execFile } from "child_process";
 import { randomUUID } from "crypto";
 import { getSetting, setSetting } from "../db.js";
+import { sendEmail } from "../mail/sender.js";
 
 // Pending approvals queue: requestId -> { id, tool, args, summary, createdAt, status }
 const pendingApprovals = new Map();
 
 // Clean up expired approvals (> 2 minutes)
-setInterval(() => {
+const approvalCleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [id, req] of pendingApprovals.entries()) {
     if (now - req.createdAt > 120000) {
@@ -14,6 +15,7 @@ setInterval(() => {
     }
   }
 }, 30000);
+if (typeof approvalCleanupTimer.unref === "function") approvalCleanupTimer.unref();
 
 /**
  * Check whether system automation mode is enabled
@@ -124,6 +126,8 @@ export async function executeApproval(id) {
     result = await powerControl(record.args.action, record.args.delay_seconds);
   } else if (record.tool === "run_system_command") {
     result = await runCommand(record.args.command);
+  } else if (record.tool === "send_email") {
+    result = await sendEmail(record.args);
   } else {
     throw new Error(`Unknown system tool: ${record.tool}`);
   }
@@ -149,16 +153,20 @@ export function denyApproval(id) {
 const APP_ALIASES = {
   chrome: "chrome",
   "google chrome": "chrome",
+  browser: "chrome",
   edge: "msedge",
   "microsoft edge": "msedge",
   brave: "brave",
   firefox: "firefox",
   code: "code",
   "vs code": "code",
+  vscode: "code",
   "visual studio code": "code",
   notepad: "notepad",
   calculator: "calc",
   calc: "calc",
+  paint: "mspaint",
+  mspaint: "mspaint",
   spotify: "spotify",
   terminal: "wt",
   "windows terminal": "wt",
@@ -169,7 +177,92 @@ const APP_ALIASES = {
   vlc: "vlc",
   taskmgr: "taskmgr",
   "task manager": "taskmgr",
+  word: "winword",
+  excel: "excel",
+  powerpoint: "powerpnt",
 };
+
+const PROCESS_NAMES = {
+  chrome: ["chrome"],
+  "google chrome": ["chrome"],
+  browser: ["chrome", "msedge", "brave", "firefox"],
+  edge: ["msedge"],
+  "microsoft edge": ["msedge"],
+  brave: ["brave"],
+  firefox: ["firefox"],
+  notepad: ["notepad"],
+  code: ["Code"],
+  "vs code": ["Code"],
+  vscode: ["Code"],
+  "visual studio code": ["Code"],
+  terminal: ["WindowsTerminal", "wt"],
+  "windows terminal": ["WindowsTerminal", "wt"],
+  explorer: ["explorer"],
+  "file explorer": ["explorer"],
+  calculator: ["CalculatorApp", "calc"],
+  calc: ["CalculatorApp", "calc"],
+  spotify: ["Spotify"],
+  vlc: ["vlc"],
+  discord: ["Discord"],
+  cmd: ["cmd"],
+  powershell: ["powershell", "pwsh"],
+};
+
+const WIN32_TYPE_CSHARP = `
+using System;
+using System.Runtime.InteropServices;
+public static class CooperWin32 {
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  public static void FocusWindow(IntPtr hWnd) {
+    if (hWnd == IntPtr.Zero) return;
+    if (IsIconic(hWnd)) ShowWindowAsync(hWnd, 9);
+    IntPtr fg = GetForegroundWindow();
+    uint pid;
+    uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out pid) : 0;
+    uint curThread = GetCurrentThreadId();
+    uint targetThread = GetWindowThreadProcessId(hWnd, out pid);
+    if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, true);
+    if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, true);
+    BringWindowToTop(hWnd);
+    SetForegroundWindow(hWnd);
+    if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, false);
+    if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, false);
+  }
+}
+`;
+
+function runPsScript(script, { sta = false, timeout = 12000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const encoded = Buffer.from(script, "utf16le").toString("base64");
+    const args = ["-NoProfile", "-NonInteractive"];
+    if (sta) args.push("-STA");
+    args.push("-EncodedCommand", encoded);
+    execFile("powershell.exe", args, { timeout, maxBuffer: 1024 * 512 }, (err, stdout, stderr) => {
+      if (err) {
+        const msg = (stderr || err.message || "").trim();
+        return reject(new Error(msg || `PowerShell exited with code ${err.code}`));
+      }
+      resolve({ stdout: (stdout || "").trim(), stderr: (stderr || "").trim() });
+    });
+  });
+}
+
+function resolveProcessCandidates(appName = "") {
+  const raw = String(appName || "").trim().toLowerCase();
+  if (!raw || raw === "active" || raw === "current" || raw === "window") return [];
+  if (PROCESS_NAMES[raw]) return PROCESS_NAMES[raw];
+  const alias = APP_ALIASES[raw];
+  const clean = raw.replace(/\.exe$/i, "").replace(/[^a-zA-Z0-9_\-. ]/g, "").trim();
+  return Array.from(new Set([alias, clean].filter(Boolean)));
+}
 
 /**
  * Open a URL in default browser safely on Windows without query-string escaping bugs
@@ -186,28 +279,19 @@ export function openBrowser(targetUrl) {
     const ytWatchMatch = cleanUrl.match(/youtube\.com\/watch\?v=([a-zA-Z0-9_-]+)/i);
     if (ytWatchMatch) {
       const vidId = ytWatchMatch[1];
-      // Real YouTube IDs are exactly 11 characters. If it's a word/title, redirect to search
       if (vidId.length !== 11) {
         cleanUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(vidId.replace(/_/g, " "))}`;
       }
     }
 
-    // PowerShell Start-Process reliably launches default browser with full complex URLs (including & and ?)
-    const safePsUrl = cleanUrl.replace(/'/g, "''");
-    const cmd = `powershell.exe -NoProfile -NonInteractive -Command "Start-Process '${safePsUrl}'"`;
-
-    exec(cmd, (err) => {
-      if (err) {
-        // Fallback to start command
-        const fallbackCmd = `start "" "${cleanUrl.replace(/"/g, "")}"`;
-        exec(fallbackCmd, { shell: "cmd.exe" }, (fErr) => {
-          if (fErr) return reject(new Error(`Failed to open browser: ${fErr.message}`));
-          resolve({ opened: true, url: cleanUrl, message: `Opened ${cleanUrl} in browser` });
-        });
-        return;
-      }
-      resolve({ opened: true, url: cleanUrl, message: `Opened ${cleanUrl} in browser` });
-    });
+    const urlB64 = Buffer.from(cleanUrl, "utf8").toString("base64");
+    const script = `
+      $u = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${urlB64}'))
+      Start-Process -FilePath $u
+    `;
+    runPsScript(script, { timeout: 10000 })
+      .then(() => resolve({ opened: true, url: cleanUrl, message: `Opened ${cleanUrl} in browser` }))
+      .catch((err) => reject(new Error(`Failed to open browser: ${err.message}`)));
   });
 }
 
@@ -224,19 +308,14 @@ export async function fetchYouTubeVideoId(query) {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept-Language": "en-US,en;q=0.9",
       },
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
     const html = await res.text();
-    // 1. Try match /watch?v=XXXXXXXXXXX
     const match = html.match(/\/watch\?v=([a-zA-Z0-9_-]{11})/);
-    if (match && match[1]) {
-      return match[1];
-    }
-    // 2. Try JSON videoId match
+    if (match && match[1]) return match[1];
     const jsonMatch = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
-    if (jsonMatch && jsonMatch[1]) {
-      return jsonMatch[1];
-    }
+    if (jsonMatch && jsonMatch[1]) return jsonMatch[1];
     return null;
   } catch {
     return null;
@@ -249,20 +328,17 @@ export async function fetchYouTubeVideoId(query) {
 export async function playYouTube(query) {
   const clean = String(query || "").trim();
   if (!clean) return openBrowser("https://www.youtube.com");
-  
+
   const videoId = await fetchYouTubeVideoId(clean);
-  let playUrl;
-  if (videoId) {
-    playUrl = `https://www.youtube.com/watch?v=${videoId}&autoplay=1`;
-  } else {
-    playUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(clean)}`;
-  }
+  const playUrl = videoId
+    ? `https://www.youtube.com/watch?v=${videoId}&autoplay=1`
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(clean)}`;
   const result = await openBrowser(playUrl);
   return { ...result, videoId, message: `Playing "${clean}" on YouTube` };
 }
 
 /**
- * Launch an installed application on Windows
+ * Launch an installed application on Windows (verifies launch via Start-Process)
  */
 export function launchSoftware(appName) {
   return new Promise((resolve, reject) => {
@@ -270,13 +346,257 @@ export function launchSoftware(appName) {
     if (!raw) return reject(new Error("Application name is required"));
 
     const executable = APP_ALIASES[raw] || raw.replace(/[^a-zA-Z0-9_\-.]/g, "");
-    const cmd = `start "" "${executable}"`;
+    if (!executable) return reject(new Error(`Invalid application name: "${appName}"`));
 
-    exec(cmd, { shell: "cmd.exe" }, (err) => {
-      if (err) return reject(new Error(`Failed to launch "${appName}": ${err.message}`));
-      resolve({ launched: true, app: executable, message: `Launched ${appName}` });
-    });
+    const appB64 = Buffer.from(executable, "utf8").toString("base64");
+    const script = `
+      $app = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${appB64}'))
+      Start-Process -FilePath $app -ErrorAction Stop
+    `;
+    runPsScript(script, { timeout: 10000 })
+      .then(() => resolve({ launched: true, app: executable, message: `Launched ${appName}` }))
+      .catch((err) => reject(new Error(`Failed to launch "${appName}": ${err.message}`)));
   });
+}
+
+/**
+ * Control visible Windows desktop windows (minimize, maximize, restore, focus, close, minimize_all)
+ */
+export async function windowControl(action = "minimize", appName = "") {
+  const act = String(action || "minimize").trim().toLowerCase();
+  const validActions = new Set(["minimize", "maximize", "restore", "focus", "close", "minimize_all"]);
+  if (!validActions.has(act)) {
+    throw new Error(`Unsupported window action "${action}". Use minimize, maximize, restore, focus, close, or minimize_all.`);
+  }
+
+  if (act === "minimize_all" || String(appName).trim().toLowerCase() === "all") {
+    await runPsScript(`(New-Object -ComObject Shell.Application).MinimizeAll()`);
+    return { success: true, action: "minimize_all", message: "Minimized all open windows." };
+  }
+
+  const candidates = resolveProcessCandidates(appName);
+  const candidatesJsonB64 = Buffer.from(JSON.stringify(candidates), "utf8").toString("base64");
+  const filterB64 = Buffer.from(String(appName || "").trim(), "utf8").toString("base64");
+
+  const script = `
+    Add-Type -TypeDefinition @"
+    ${WIN32_TYPE_CSHARP}
+"@
+    $candidates = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${candidatesJsonB64}')) | ConvertFrom-Json
+    $filter = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${filterB64}')).ToLower()
+    $hwnd = [IntPtr]::Zero
+    $matchedTitle = ""
+    $matchedProc = ""
+
+    if (-not $filter -or $filter -eq "active" -or $filter -eq "current" -or $filter -eq "window") {
+      $hwnd = [CooperWin32]::GetForegroundWindow()
+      if ($hwnd -ne [IntPtr]::Zero) { $matchedProc = "foreground" }
+    } else {
+      $all = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
+      $hit = $null
+      foreach ($c in $candidates) {
+        $hit = $all | Where-Object { $_.ProcessName -ieq $c } | Select-Object -First 1
+        if ($hit) { break }
+      }
+      if (-not $hit) {
+        $hit = $all | Where-Object { $_.ProcessName.ToLower().Contains($filter) -or $_.MainWindowTitle.ToLower().Contains($filter) } | Select-Object -First 1
+      }
+      if ($hit) {
+        $hwnd = $hit.MainWindowHandle
+        $matchedProc = $hit.ProcessName
+        $matchedTitle = $hit.MainWindowTitle
+      }
+    }
+
+    if ($hwnd -eq [IntPtr]::Zero) {
+      @{ success = $false; found = $false; error = "No visible window found for '$filter'" } | ConvertTo-Json -Compress
+      exit 0
+    }
+
+    switch ('${act}') {
+      'minimize' { [void][CooperWin32]::ShowWindowAsync($hwnd, 6) }
+      'maximize' { [CooperWin32]::FocusWindow($hwnd); [void][CooperWin32]::ShowWindowAsync($hwnd, 3) }
+      'restore'  { [void][CooperWin32]::ShowWindowAsync($hwnd, 9); [CooperWin32]::FocusWindow($hwnd) }
+      'focus'    { [CooperWin32]::FocusWindow($hwnd) }
+      'close'    { [void][CooperWin32]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+    }
+
+    @{ success = $true; found = $true; action = '${act}'; process = $matchedProc; title = $matchedTitle } | ConvertTo-Json -Compress
+  `;
+
+  const { stdout } = await runPsScript(script, { timeout: 10000 });
+  const parsed = JSON.parse(stdout || "{}");
+  if (!parsed.found || !parsed.success) {
+    throw new Error(parsed.error || `No matching visible window found for "${appName || "active window"}".`);
+  }
+  return {
+    success: true,
+    action: act,
+    process: parsed.process || appName || "active",
+    title: parsed.title || "",
+    message: `${act} executed on ${parsed.process || appName || "active window"}.`,
+  };
+}
+
+/**
+ * Focus (or launch) a Windows app and type UTF-8 text cleanly via clipboard paste (^v)
+ */
+export async function typeText({ text, app = "", pressEnter = false, launchIfClosed = true } = {}) {
+  const value = String(text ?? "");
+  if (!value) throw new Error("Text to type is required");
+
+  const targetApp = String(app || "").trim();
+  const candidates = resolveProcessCandidates(targetApp);
+  const alias = APP_ALIASES[targetApp.toLowerCase()] || targetApp.replace(/[^a-zA-Z0-9_\-.]/g, "");
+  const textB64 = Buffer.from(value, "utf8").toString("base64");
+  const candidatesB64 = Buffer.from(JSON.stringify(candidates), "utf8").toString("base64");
+  const aliasB64 = Buffer.from(alias, "utf8").toString("base64");
+
+  const script = `
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -TypeDefinition @"
+    ${WIN32_TYPE_CSHARP}
+"@
+    $text = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${textB64}'))
+    $candidates = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${candidatesB64}')) | ConvertFrom-Json
+    $alias = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${aliasB64}'))
+    $hwnd = [IntPtr]::Zero
+    $procName = ""
+
+    function Find-TargetWindow {
+      $all = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
+      foreach ($c in $candidates) {
+        $m = $all | Where-Object { $_.ProcessName -ieq $c } | Select-Object -First 1
+        if ($m) { return $m }
+      }
+      if ($alias) {
+        $m = $all | Where-Object { $_.ProcessName.ToLower().Contains($alias.ToLower()) -or $_.MainWindowTitle.ToLower().Contains($alias.ToLower()) } | Select-Object -First 1
+        if ($m) { return $m }
+      }
+      return $null
+    }
+
+    if ($candidates.Count -gt 0 -or $alias) {
+      $win = Find-TargetWindow
+      if (-not $win -and ${launchIfClosed ? "$true" : "$false"} -and $alias) {
+        try { Start-Process -FilePath $alias -ErrorAction Stop } catch {
+          @{ success = $false; error = "Failed to launch '$alias': $($_.Exception.Message)" } | ConvertTo-Json -Compress
+          exit 0
+        }
+        for ($i = 0; $i -lt 25; $i++) {
+          Start-Sleep -Milliseconds 200
+          $win = Find-TargetWindow
+          if ($win) { break }
+        }
+        if ($win) { Start-Sleep -Milliseconds 350 }
+      }
+      if (-not $win) {
+        @{ success = $false; error = "Could not find or focus window for '$alias'" } | ConvertTo-Json -Compress
+        exit 0
+      }
+      $hwnd = $win.MainWindowHandle
+      $procName = $win.ProcessName
+      [CooperWin32]::FocusWindow($hwnd)
+      Start-Sleep -Milliseconds 180
+    } else {
+      $hwnd = [CooperWin32]::GetForegroundWindow()
+      $procName = "active"
+    }
+
+    [System.Windows.Forms.Clipboard]::SetText($text)
+    Start-Sleep -Milliseconds 80
+    $wshell = New-Object -ComObject WScript.Shell
+    $wshell.SendKeys("^v")
+    ${pressEnter ? 'Start-Sleep -Milliseconds 60; $wshell.SendKeys("{ENTER}")' : ""}
+
+    @{ success = $true; app = $procName; chars = $text.Length } | ConvertTo-Json -Compress
+  `;
+
+  const { stdout } = await runPsScript(script, { sta: true, timeout: 15000 });
+  const parsed = JSON.parse(stdout || "{}");
+  if (!parsed.success) {
+    throw new Error(parsed.error || "Failed to type text into target window.");
+  }
+  return {
+    success: true,
+    app: parsed.app || targetApp || "active",
+    typedChars: parsed.chars || value.length,
+    message: `Typed text into ${parsed.app || targetApp || "active window"}.`,
+  };
+}
+
+/**
+ * Fast desktop browser control on the user's open browser (search, open URL, new/close/switch tabs, refresh, back, forward)
+ */
+export async function browserControl({ action = "new_tab", query = "", url = "" } = {}) {
+  const act = String(action || "new_tab").trim().toLowerCase();
+  const q = String(query || "").trim();
+  const targetUrl = String(url || "").trim();
+
+  if (act === "search") {
+    if (!q) throw new Error("Search query is required");
+    const searchUrl = /youtube/i.test(targetUrl)
+      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`
+      : `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+    const res = await openBrowser(searchUrl);
+    return { success: true, action: "search", query: q, url: res.url, message: `Searched for "${q}" in browser.` };
+  }
+
+  if (act === "open_url" || ((act === "new_tab") && (targetUrl || q))) {
+    const dest = targetUrl || `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+    const res = await openBrowser(dest);
+    return { success: true, action: act, url: res.url, message: res.message };
+  }
+
+  const KEY_MAP = {
+    new_tab: "^t",
+    close_tab: "^w",
+    next_tab: "^{TAB}",
+    prev_tab: "^+{TAB}",
+    refresh: "{F5}",
+    back: "%{LEFT}",
+    forward: "%{RIGHT}",
+  };
+  const sendKey = KEY_MAP[act];
+  if (!sendKey && act !== "focus") {
+    throw new Error(`Unsupported browser action "${action}".`);
+  }
+
+  const script = `
+    Add-Type -TypeDefinition @"
+    ${WIN32_TYPE_CSHARP}
+"@
+    $browsers = @('chrome', 'msedge', 'brave', 'firefox')
+    $win = $null
+    foreach ($b in $browsers) {
+      $win = Get-Process -Name $b -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+      if ($win) { break }
+    }
+    if (-not $win) {
+      @{ found = $false; error = "No open browser window found" } | ConvertTo-Json -Compress
+      exit 0
+    }
+    [CooperWin32]::FocusWindow($win.MainWindowHandle)
+    Start-Sleep -Milliseconds 160
+    ${sendKey ? `$wshell = New-Object -ComObject WScript.Shell; $wshell.SendKeys('${sendKey}')` : ""}
+    @{ found = $true; success = $true; browser = $win.ProcessName; action = '${act}' } | ConvertTo-Json -Compress
+  `;
+
+  const { stdout } = await runPsScript(script, { timeout: 10000 });
+  const parsed = JSON.parse(stdout || "{}");
+  if (!parsed.found) {
+    if (act === "new_tab") {
+      const res = await openBrowser("https://www.google.com");
+      return { success: true, action: "new_tab", url: res.url, message: "Opened a new browser tab." };
+    }
+    throw new Error(parsed.error || "No open browser window found.");
+  }
+  return {
+    success: true,
+    action: act,
+    browser: parsed.browser,
+    message: `Executed browser ${act} in ${parsed.browser}.`,
+  };
 }
 
 /**

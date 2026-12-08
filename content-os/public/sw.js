@@ -1,5 +1,5 @@
 // Agentic OS Service Worker for PWA offline shell & caching
-const CACHE_NAME = "agentic-os-v1";
+const CACHE_NAME = "agentic-os-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -7,6 +7,8 @@ const SHELL_ASSETS = [
   "/app.js",
   "/hud/hud.js",
   "/hud/globe.js",
+  "/hud/arcReactor.js",
+  "/hud/ironHandsController.js",
   "/manifest.json",
   "/icon-192.svg",
   "/icon-512.svg"
@@ -36,17 +38,16 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Stale-while-revalidate for static shell assets
+  // Network-first for HTML/JS/CSS shell assets so UI fixes appear immediately
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const fetched = fetch(e.request).then((res) => {
+    fetch(e.request)
+      .then((res) => {
         if (res && res.status === 200 && res.type === "basic") {
           const resClone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(e.request, resClone));
         }
         return res;
-      }).catch(() => cached);
-      return cached || fetched;
-    })
+      })
+      .catch(() => caches.match(e.request))
   );
 });

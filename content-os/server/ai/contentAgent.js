@@ -1,32 +1,29 @@
-import { chat, generateImage, generateImageV2, researchWeb } from "./openrouter.js";
+import { chat, generateImage, generateImageV2, researchWeb, specialistModel } from "./openrouter.js";
 import { getSetting, getArticle, getDraft, updateDraft, addVersion, listVersions } from "../db.js";
+import { buildSocialSystemPrompt } from "./specialists.js";
 
 function brandVoice() {
   return getSetting("brand_voice") || "Clear, confident, and concise.";
 }
 
-const PLATFORM_NOTES = {
-  instagram: "Instagram: engaging hook, line breaks for readability, 3-8 relevant hashtags at the end, emojis okay if they fit the brand.",
-  linkedin: "LinkedIn: professional, insight-led, no hashtag spam (1-3 max), short paragraphs, a thought-provoking opener.",
-  twitter: "X/Twitter: punchy, under 280 characters, at most 1-2 hashtags, strong first line.",
-};
-
-// Draft an initial caption from an article.
+// Draft an initial caption from an article using distilled marketing strategist rules.
 export async function generateCaption(articleId, platform = "general") {
   const article = getArticle(articleId);
   if (!article) throw new Error("Article not found");
 
-  const platformNote = PLATFORM_NOTES[platform] || "Write a general social caption.";
-  const caption = await chat([
-    {
-      role: "system",
-      content: `You are a social media copywriter. Brand voice: ${brandVoice()}\n${platformNote}\nGround the post in the source material. Do not invent facts. End with the source URL on its own line.`,
-    },
-    {
-      role: "user",
-      content: `Write a social post based on this article.\n\nTitle: ${article.title}\nSuggested angle: ${article.suggested_angle || "(none)"}\nSource: ${article.url}\n\nContent:\n${(article.raw_markdown || article.summary || "").slice(0, 4000)}`,
-    },
-  ]);
+  const caption = await chat(
+    [
+      {
+        role: "system",
+        content: buildSocialSystemPrompt({ platform, brandVoice: brandVoice(), includeSourceRule: true }),
+      },
+      {
+        role: "user",
+        content: `Write a social post based on this article.\n\nTitle: ${article.title}\nSuggested angle: ${article.suggested_angle || "(none)"}\nSource: ${article.url}\n\nContent:\n${(article.raw_markdown || article.summary || "").slice(0, 4000)}`,
+      },
+    ],
+    { model: specialistModel() }
+  );
   return caption.trim();
 }
 
@@ -41,7 +38,7 @@ export async function refineCaption(draftId, instruction) {
   const messages = [
     {
       role: "system",
-      content: `You are a social media copy editor. Brand voice: ${brandVoice()}\nRevise the caption per the user's instruction. Return ONLY the full revised caption, nothing else.`,
+      content: `${buildSocialSystemPrompt({ platform: draft.platform_overrides?.targetPlatform || "general", brandVoice: brandVoice(), includeSourceRule: false })}\nRevise the caption per the user's instruction. Return ONLY the full revised caption, nothing else.`,
     },
     { role: "user", content: `Current caption:\n${draft.caption || "(empty)"}` },
   ];
@@ -49,7 +46,7 @@ export async function refineCaption(draftId, instruction) {
     if (v.role === "user") messages.push({ role: "user", content: v.content });
   }
 
-  const revised = (await chat(messages)).trim();
+  const revised = (await chat(messages, { model: specialistModel() })).trim();
   addVersion(draftId, "assistant", revised, revised);
   updateDraft(draftId, { caption: revised });
   return revised;

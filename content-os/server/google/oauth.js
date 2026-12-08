@@ -2,10 +2,28 @@ import { google } from "googleapis";
 import { config } from "../config.js";
 import { getGmailTokens, saveGmailTokens } from "../db.js";
 
-export const GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"];
+export const GMAIL_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.send",
+];
 
 export function gmailConfigured() {
   return Boolean(config.googleClientId && config.googleClientSecret);
+}
+
+/**
+ * Checks whether the currently stored Gmail OAuth token includes outbound send permission.
+ */
+export function hasGmailSendScope() {
+  const stored = getGmailTokens();
+  if (!stored?.refresh_token) return false;
+  const scope = String(stored.scope || "").toLowerCase();
+  return (
+    scope.includes("gmail.send") ||
+    scope.includes("gmail.compose") ||
+    scope.includes("gmail.modify") ||
+    scope.includes("mail.google.com")
+  );
 }
 
 function requireConfig() {

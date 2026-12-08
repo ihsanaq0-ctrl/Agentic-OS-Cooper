@@ -1,4 +1,5 @@
-import { chatWithTools, chat, generateImageV2, researchWeb, imageContentModel, assistantFastModel } from "./openrouter.js";
+import { chatWithTools, chat, generateImageV2, researchWeb, imageContentModel, assistantFastModel, assistantModel, specialistModel } from "./openrouter.js";
+import { SPECIALIST_SLUGS, consultSpecialist, listSpecialists, buildSocialSystemPrompt } from "./specialists.js";
 import { fetchLiveNews } from "./newsService.js";
 import { fetchWeather } from "./weatherService.js";
 import { remember, recall, memoryStats, getUnifiedMemoryStatus } from "./memory.js";
@@ -19,10 +20,12 @@ import {
 } from "../db.js";
 import { broadcastGlobal } from "../sse.js";
 import { fetchRecentMessages } from "../google/gmail.js";
+import { getMailCapabilities, listSentEmails, selectSendProvider } from "../mail/sender.js";
+import { parseEmailList, stripHeaderInjection } from "../mail/mime.js";
 import {
   isSystemModeEnabled, setSystemModeEnabled, requestApproval,
   openBrowser, launchSoftware, powerControl, runCommand, isHighRiskCommand,
-  playYouTube,
+  playYouTube, windowControl, typeText, browserControl,
 } from "../system/controller.js";
 import { validateCommand } from "../system/sandbox.js";
 import {
@@ -70,10 +73,11 @@ function systemPrompt() {
     "volunteer extra facts, summaries, or follow-up suggestions the user didn't request. If a yes/no or " +
     "one-word answer is correct, give just that. " +
     `CURRENT PERSISTENT CONVERSATIONAL LANGUAGE: ${preferredLang}. You MUST conduct this entire conversation, respond, and speak in ${preferredLang} until Ihsan explicitly instructs you to switch to another language. Do NOT revert to English or any other language unless explicitly commanded. If ${preferredLang} is Urdu (اردو), reply in polite, fluent, natural Urdu (using respectful butler terms like جناب or حضور) and keep spoken responses concise (1-2 sentences) so they speak cleanly via voice. ` +
-    "You can play songs/videos on YouTube, check real-time weather, " +
+    "CRITICAL EXECUTION HONESTY (NEVER LIE): Whenever Ihsan asks you to perform ANY action (play YouTube, open URL/tab, search in browser, minimize/maximize/focus/close window, launch app, type in Notepad, lock/power, email, news, weather), you MUST invoke the matching tool FIRST — even when spoken in Urdu or Roman Urdu (e.g. 'youtube par gana chalao', 'new tab kholo', 'browser minimize karo', 'notepad khol kar likho'). NEVER say 'Done', 'Opened', 'Minimized', 'Played', 'Hogaya', or 'ہو گیا' unless a tool executed in this turn and returned success/opened/launched=true. If a tool returns an error or you have no tool for a request, report the exact limitation/error honestly. Cooper runs on Windows 11 — NEVER suggest or run Linux commands like xdotool.\n" +
+    "You can play songs/videos on YouTube, control desktop browser tabs and searches (browser_control, open_browser), minimize/maximize/focus/close Windows application windows (window_control), launch software and type UTF-8 text/Urdu directly into apps like Notepad (launch_software, type_text), check real-time weather, " +
     "fetch live news via NewsAPI / web, control PC power (shutdown, restart, sleep, lock screen, abort shutdown), " +
     "launch installed software, open websites in the browser, execute system commands, read Ihsan's finances, " +
-    "mail, tasks, connected social media accounts, add or check off tasks, and draft content.\n" +
+    "mail, send/reply to emails (via SMTP or Gmail OAuth), check outbound mail status/sent history, tasks, connected social media accounts, add or check off tasks, and draft content.\n" +
     "NEW CAPABILITIES: You can recall past conversations and research from long-term memory (recall_memory), " +
     "capture and analyze the screen with vision AI (capture_screen), take screenshots to gallery (take_screenshot), record the screen for demos (start_screen_recording, stop_screen_recording), list and inspect git projects (list_projects, " +
     "git_status), open projects in VS Code (open_project), run local projects automatically (run_project, stop_project), record autonomous project demos for social media (record_project_demo), get a morning/evening briefing (get_briefing), " +
@@ -92,7 +96,10 @@ function systemPrompt() {
     "When asked about projects, repos, git status, or to open a project, use the project tools.\n" +
     "When asked to test, start, run, or open a local project app, use run_project.\n" +
     "When asked to record a video, make a demo, or take a screen recording, use start_screen_recording, stop_screen_recording, or record_project_demo.\n" +
-    "When asked to automate browser actions, interact with a website or local web app (e.g. click buttons, switch tabs, fill forms, demonstrate UI features), use run_browser_task.\n" +
+    "When asked to automate multi-step clicks or form filling inside a webpage, use run_browser_task. NEVER use run_browser_task just to open a new tab, search Google, open a URL, or minimize/close Chrome — use browser_control or window_control instead.\n" +
+    "When asked to open a new tab, close/switch tabs, refresh, or search on Google/the web in the browser, ALWAYS call browser_control.\n" +
+    "When asked to minimize, maximize, restore, focus, or close Chrome, browser, Notepad, or any window (or minimize all windows), ALWAYS call window_control.\n" +
+    "When asked to open Notepad (or another app) AND type/write text into it (or type text in the active window), ALWAYS call type_text with app and text.\n" +
     "When asked to lock Cooper, lock the screen, or engage security, ALWAYS call lock_cooper.\n" +
     "When asked who is logged in, who has access, or about security status, call get_security_status or list_enrolled_operators.\n" +
     "When asked to enroll a new face or add an operator, call open_biometric_portal.\n" +
@@ -105,15 +112,19 @@ function systemPrompt() {
     "When asked to shutdown or restart the PC, state that you've submitted the action for confirmation. " +
     "When asked to lock the screen, sleep, launch software, open a website, play music, or run safe commands, execute them directly.\n" +
     "When asked to push code, commit changes, or manage git, use run_system_command to execute git commands directly. When asked to create a new remote repository or issue, use the github_create_repo or github_create_issue tools.\n" +
+    "When asked to send or reply to an email, call send_email with recipient, subject, and concise well-written body; sending requires quick user confirmation before dispatch.\n" +
+    "SPECIALIST PERSONA ROUTER: For deep domain tasks — LinkedIn/X/carousel content strategy, AI code security audits, code reviews, GeoAI/GIS engineering, FP&A financial analysis, statistical paper reviews, or skeptical QA checks — call consult_specialist on demand rather than giving generic advice.\n" +
     `Today's date is ${todayISO()} (timezone ${tz}). Resolve relative dates against this date.`
   );
 }
 
 // Tools that take real time (web/network/image gen/permission)
-const SLOW_TOOLS = new Set(["github_list_repos", "github_get_notifications", "research_web", "get_live_news", "get_weather", "play_youtube", "generate_image", "create_diagram", "draft_content", "create_content_draft", "launch_software", "open_browser", "power_control", "run_system_command", "capture_screen", "recall_memory", "search_context_database", "get_briefing", "lock_cooper", "open_biometric_portal", "barehands_present", "barehands_add_card", "barehands_clear_board", "brainstorm_topic", "godseye_launch", "godseye_orbit", "godseye_scan_airspace", "godseye_iss_tracker", "record_project_demo", "run_project", "take_screenshot", "start_screen_recording", "run_browser_task", "lookup_scientific_papers"]);
+const SLOW_TOOLS = new Set(["send_email", "github_list_repos", "github_get_notifications", "research_web", "get_live_news", "get_weather", "play_youtube", "generate_image", "create_diagram", "draft_content", "create_content_draft", "launch_software", "open_browser", "power_control", "run_system_command", "capture_screen", "recall_memory", "search_context_database", "get_briefing", "lock_cooper", "open_biometric_portal", "barehands_present", "barehands_add_card", "barehands_clear_board", "brainstorm_topic", "godseye_launch", "godseye_orbit", "godseye_scan_airspace", "godseye_iss_tracker", "record_project_demo", "run_project", "take_screenshot", "start_screen_recording", "run_browser_task", "lookup_scientific_papers", "consult_specialist"]);
 
 function ackForCalls(calls) {
   const names = calls.map((c) => c.function?.name);
+  if (names.includes("send_email")) return "Preparing that email for your confirmation.";
+  if (names.includes("consult_specialist")) return "Consulting the domain specialist now — one moment.";
   if (names.includes("lookup_scientific_papers")) return "Searching global scholarly literature databases for you.";
   if (names.includes("godseye_launch")) return "Booting God's Eye View orbital reconnaissance console.";
   if (names.includes("godseye_orbit")) return "Aligning orbital spy-satellite camera onto coordinates.";
@@ -230,6 +241,43 @@ const TOOLS = [
   },
   {
     type: "function", function: {
+      name: "send_email",
+      description: "Draft and send an outbound email (new email or reply) via SMTP or connected Gmail OAuth. Always requests brief user confirmation before dispatching.",
+      parameters: {
+        type: "object",
+        properties: {
+          to: { type: "string", description: "Recipient email address (or comma-separated list)." },
+          subject: { type: "string", description: "Email subject line." },
+          body: { type: "string", description: "Plain text body of the email (supports English or Urdu)." },
+          cc: { type: "string", description: "Optional CC email address(es)." },
+          bcc: { type: "string", description: "Optional BCC email address(es)." },
+          reply_to_message_id: { type: "string", description: "Optional Gmail message ID when replying in-thread." },
+          provider: { type: "string", enum: ["auto", "gmail", "smtp"], description: "Outbound transport override (default 'auto')." }
+        },
+        required: ["to", "subject", "body"]
+      },
+    }
+  },
+  {
+    type: "function", function: {
+      name: "get_sent_mail",
+      description: "List recent emails sent by Cooper through Gmail or SMTP.",
+      parameters: {
+        type: "object",
+        properties: { limit: { type: "number", description: "Max sent messages to return (default 10)." } },
+        required: []
+      },
+    }
+  },
+  {
+    type: "function", function: {
+      name: "get_mail_status",
+      description: "Check whether Cooper's outbound email (Gmail send permission and/or direct SMTP) is configured and ready.",
+      parameters: { type: "object", properties: {}, required: [] },
+    }
+  },
+  {
+    type: "function", function: {
       name: "get_tasks",
       description: "List today's tasks and their status.",
       parameters: { type: "object", properties: {}, required: [] },
@@ -271,8 +319,15 @@ const TOOLS = [
   {
     type: "function", function: {
       name: "draft_content",
-      description: "Draft a short social media caption about a topic and return the text (does NOT save it).",
-      parameters: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"] },
+      description: "Draft a social media caption/post about a topic using platform strategist rules (does NOT save it).",
+      parameters: {
+        type: "object",
+        properties: {
+          topic: { type: "string" },
+          platform: { type: "string", enum: ["general", "linkedin", "twitter", "instagram", "carousel"], description: "Target platform strategy (defaults to general)." },
+        },
+        required: ["topic"],
+      },
     }
   },
   {
@@ -282,6 +337,7 @@ const TOOLS = [
       parameters: {
         type: "object", properties: {
           topic: { type: "string" },
+          platform: { type: "string", enum: ["general", "linkedin", "twitter", "instagram", "carousel"], description: "Target platform strategy (defaults to general)." },
           research: { type: "boolean", description: "Pull live web facts to ground the post. Default true." },
         }, required: ["topic"]
       },
@@ -297,7 +353,7 @@ const TOOLS = [
   {
     type: "function", function: {
       name: "open_browser",
-      description: "Open a website or URL in the default web browser on the system.",
+      description: "Open a specific website URL in the default web browser on Windows.",
       parameters: {
         type: "object", properties: {
           url: { type: "string", description: "The website URL to open (e.g., https://youtube.com or google.com)" },
@@ -308,8 +364,46 @@ const TOOLS = [
   },
   {
     type: "function", function: {
+      name: "browser_control",
+      description: "Fast control of the user's open desktop browser (Chrome/Edge/Brave/Firefox): open a new tab, search Google/YouTube in browser, close tab, switch next/prev tab, refresh, go back/forward, or open a URL.",
+      parameters: {
+        type: "object", properties: {
+          action: { type: "string", enum: ["new_tab", "close_tab", "next_tab", "prev_tab", "refresh", "back", "forward", "search", "open_url", "focus"], description: "Browser action to perform" },
+          query: { type: "string", description: "Search query when action is 'search' (e.g. 'latest AI news', 'python tutorial')" },
+          url: { type: "string", description: "Optional URL for 'open_url' or 'new_tab', or 'youtube' to search on YouTube" },
+        }, required: ["action"]
+      },
+    }
+  },
+  {
+    type: "function", function: {
+      name: "window_control",
+      description: "Minimize, maximize, restore, focus, or close an open Windows desktop application or browser window (e.g. 'chrome', 'browser', 'notepad', 'vscode', 'active', or 'all' to minimize all).",
+      parameters: {
+        type: "object", properties: {
+          action: { type: "string", enum: ["minimize", "maximize", "restore", "focus", "close", "minimize_all"], description: "Window action" },
+          app: { type: "string", description: "Target application/browser name (e.g. 'chrome', 'browser', 'notepad', 'edge', 'active', 'all')" },
+        }, required: ["action"]
+      },
+    }
+  },
+  {
+    type: "function", function: {
+      name: "type_text",
+      description: "Type text (English or Urdu) into a Windows app (e.g. Notepad, Chrome, VS Code) or active focused window. If 'app' is specified and closed, automatically launches it first, waits for focus, and types the text.",
+      parameters: {
+        type: "object", properties: {
+          text: { type: "string", description: "Exact text to write/type" },
+          app: { type: "string", description: "Optional app name to focus or launch first (e.g. 'notepad', 'chrome')" },
+          press_enter: { type: "boolean", description: "Press Enter after typing (default false)" },
+        }, required: ["text"]
+      },
+    }
+  },
+  {
+    type: "function", function: {
       name: "run_browser_task",
-      description: "Autonomously control Chrome browser using AI agent (browser-use) to perform web tasks: click buttons, change tabs, fill forms, navigate pages, interact with local running web apps (e.g. trading bot dashboard), or perform complex browser workflows.",
+      description: "Autonomously drive an automated browser session (browser-use) ONLY for complex multi-step webpage clicking, form filling, or UI walkthroughs. NEVER use for simple new tabs, Google searches, URL opening, or minimizing windows (use browser_control, open_browser, or window_control).",
       parameters: {
         type: "object", properties: {
           prompt: { type: "string", description: "Clear instruction for what to do in the browser (e.g., 'Go to localhost:5173, click the analytics tab, and switch to 1h chart')" },
@@ -323,7 +417,7 @@ const TOOLS = [
   {
     type: "function", function: {
       name: "launch_software",
-      description: "Launch or open an installed application/software on the system (e.g., Chrome, VS Code, Calculator, Spotify, Notepad).",
+      description: "Launch or open an installed application on Windows (e.g., Chrome, VS Code, Calculator, Spotify, Notepad). NOTE: When asked to open an app AND write/type text into it (e.g. 'open notepad and type X', 'لکھو', 'type karo'), call type_text directly (or call type_text immediately after launching) instead of stopping after launch.",
       parameters: {
         type: "object", properties: {
           app_name: { type: "string", description: "Name of the application or executable to launch" },
@@ -961,6 +1055,28 @@ const TOOLS = [
       },
     }
   },
+  // ── Curated Lazy Specialist Router ─────────────────────────────
+  {
+    type: "function", function: {
+      name: "consult_specialist",
+      description:
+        "Lazily load and consult one of Cooper's curated Agency specialist personas (running on the heavy reasoning brain) for deep content strategy, security audits, code reviews, GeoAI/GIS, FP&A finance, research stats, or skeptical QA verification. Pass 'list' if asked what specialists exist.",
+      parameters: {
+        type: "object",
+        properties: {
+          specialist: {
+            type: "string",
+            enum: ["list", ...SPECIALIST_SLUGS],
+            description: "Specialist slug to load on demand, or 'list' to enumerate available specialists.",
+          },
+          task: { type: "string", description: "Specific question, review request, or deliverable brief for the specialist." },
+          context: { type: "string", description: "Optional code snippet, post draft, financial numbers, or article context." },
+          verify: { type: "boolean", description: "Run a second-pass Reality Checker critique before returning. Default false." },
+        },
+        required: ["specialist"],
+      },
+    }
+  },
   // ── Language Settings Tool ─────────────────────────────────────
   {
     type: "function", function: {
@@ -1084,6 +1200,47 @@ export async function runTool(name, args) {
         return { error: `Failed to search Gmail: ${err.message}` };
       }
     }
+    case "send_email": {
+      if (isSystemLocked()) return { error: "Biometric lock engaged. Please authenticate via facial recognition or PIN first." };
+      try {
+        const provider = selectSendProvider(args.provider);
+        const toList = parseEmailList(args.to, "to");
+        if (!toList.length) return { error: "Recipient email address (`to`) is required." };
+        const subject = stripHeaderInjection(args.subject || "");
+        if (!subject) return { error: "Email subject is required." };
+        const body = String(args.body || args.text || "").trim();
+        if (!body) return { error: "Email body cannot be empty." };
+
+        const preview = body.length > 90 ? `${body.slice(0, 90)}…` : body;
+        const summary = `Send email via ${provider === "gmail" ? "Gmail" : "SMTP"} to ${toList.join(", ")} — Subject: "${subject}" (${preview})`;
+        const payload = {
+          to: args.to,
+          cc: args.cc,
+          bcc: args.bcc,
+          subject,
+          body,
+          replyToMessageId: args.reply_to_message_id,
+          provider,
+        };
+        const req = requestApproval("send_email", payload, summary);
+        pendingRequests.push(req);
+        return {
+          permission_required: true,
+          approval_id: req.id,
+          summary,
+          message: `Ready to send via ${provider === "gmail" ? "Gmail" : "SMTP"} to ${toList.join(", ")} with subject "${subject}". Please confirm with yes, thumbs up, or click Approve.`,
+        };
+      } catch (err) {
+        return { error: err.message };
+      }
+    }
+    case "get_sent_mail": {
+      const limit = Math.min(Math.max(1, Number(args.limit) || 10), 25);
+      return listSentEmails({ limit });
+    }
+    case "get_mail_status": {
+      return getMailCapabilities();
+    }
     case "get_tasks":
       return listTasks({ dueDate: todayISO() }).map((t) => ({ id: t.id, title: t.title, status: t.status }));
     case "add_task": {
@@ -1111,14 +1268,21 @@ export async function runTool(name, args) {
       return { generated: true, imagePath: path };
     }
     case "draft_content": {
-      const draft = await chat([
-        { role: "system", content: "You are a social copywriter. Write one concise, ready-to-post caption. No preamble." },
-        { role: "user", content: `Write a social post about: ${args.topic}` },
-      ]);
-      return { draft: draft.trim() };
+      const draft = await chat(
+        [
+          {
+            role: "system",
+            content: `${buildSocialSystemPrompt({ platform: args.platform || "general", brandVoice: getSetting("brand_voice") || "Clear, confident, and concise.", includeSourceRule: false })}\nWrite one ready-to-post piece. No preamble.`,
+          },
+          { role: "user", content: `Write a social post about: ${args.topic}` },
+        ],
+        { model: specialistModel() }
+      );
+      return { draft: draft.trim(), platform: args.platform || "general" };
     }
     case "create_content_draft": {
       const topic = String(args.topic || "").trim();
+      const platform = args.platform || "general";
       let factNote = "";
       if (args.research !== false) {
         try {
@@ -1129,18 +1293,25 @@ export async function runTool(name, args) {
           }
         } catch { /* research is best-effort */ }
       }
-      const caption = (await chat([
-        {
-          role: "system", content:
-            `You are a social media copywriter. Brand voice: ${getSetting("brand_voice") || "clear, confident, concise"}. ` +
-            "Write ONE ready-to-post caption grounded in the facts — accurate, specific, no invented claims. " +
-            "End with the most relevant source URL on its own line. No preamble."
-        },
-        { role: "user", content: `Write a social post about: ${topic}${factNote}` },
-      ])).trim();
-      const draft = createDraft({ title: topic, caption });
-      createdDrafts.push({ id: draft.id, title: draft.title });
-      return { created: true, draftId: draft.id, title: draft.title, caption };
+      const caption = (
+        await chat(
+          [
+            {
+              role: "system",
+              content: `${buildSocialSystemPrompt({ platform, brandVoice: getSetting("brand_voice") || "Clear, confident, and concise.", includeSourceRule: true })} No preamble.`,
+            },
+            { role: "user", content: `Write a social post about: ${topic}${factNote}` },
+          ],
+          { model: specialistModel() }
+        )
+      ).trim();
+      const draft = createDraft({
+        title: topic,
+        caption,
+        ...(platform !== "general" ? { platform_overrides: { targetPlatform: platform } } : {}),
+      });
+      createdDrafts.push({ id: draft.id, title: draft.title, platform });
+      return { created: true, draftId: draft.id, title: draft.title, platform, caption };
     }
     case "toggle_system_mode": {
       const enabled = Boolean(args.enabled);
@@ -1151,6 +1322,38 @@ export async function runTool(name, args) {
       try {
         const res = await openBrowser(args.url);
         return { opened: true, url: res.url, message: res.message };
+      } catch (err) {
+        return { error: err.message };
+      }
+    }
+    case "browser_control": {
+      try {
+        return await browserControl({
+          action: args.action,
+          query: args.query,
+          url: args.url,
+        });
+      } catch (err) {
+        return { error: err.message };
+      }
+    }
+    case "window_control": {
+      if (isSystemLocked()) return { error: "Biometric lock engaged. Please authenticate via facial recognition or PIN first." };
+      try {
+        return await windowControl(args.action, args.app);
+      } catch (err) {
+        return { error: err.message };
+      }
+    }
+    case "type_text": {
+      if (isSystemLocked()) return { error: "Biometric lock engaged. Please authenticate via facial recognition or PIN first." };
+      try {
+        return await typeText({
+          text: args.text,
+          app: args.app,
+          pressEnter: Boolean(args.press_enter),
+          launchIfClosed: true,
+        });
       } catch (err) {
         return { error: err.message };
       }
@@ -1664,6 +1867,15 @@ export async function runTool(name, args) {
     case "lookup_scientific_papers": {
       return await searchScientificLiterature(args);
     }
+    case "consult_specialist": {
+      if (args.specialist === "list") {
+        return { count: SPECIALIST_SLUGS.length, specialists: listSpecialists() };
+      }
+      return await consultSpecialist(args.specialist, args.task, {
+        context: args.context || "",
+        verify: Boolean(args.verify),
+      });
+    }
     case "set_assistant_language": {
       const lang = String(args.language || "English").trim();
       setSetting("assistant_language", lang);
@@ -1702,6 +1914,49 @@ function cleanMarkup(text) {
 
 const SMALL_TALK =
   /^(hi|hii+|hello|hey|heyy+|yo|hola|salam|assalamu(\s*alaikum)?|wa\s*alaikum|good\s*(morning|afternoon|evening|night)|how\s+(are|r)\s+(you|u)|how'?s\s+it\s+going|whats?\s*up|thanks?|thank\s+you|ok|okay|nice|great)(\s*(cooper|ultron|buddy|bro|man|dude))?[\s!?.]*$/i;
+
+const CORE_TOOL_NAMES = new Set([
+  "get_expenses", "get_recent_mail", "search_emails", "send_email",
+  "get_tasks", "add_task", "complete_task", "research_web",
+  "get_live_news", "get_weather", "play_youtube", "open_browser",
+  "browser_control", "window_control", "type_text",
+  "launch_software", "run_system_command", "recall_memory", "store_memory",
+  "capture_screen", "get_briefing", "consult_specialist",
+  "set_assistant_language", "draft_content", "create_content_draft",
+  "analyze_spending", "list_projects",
+]);
+
+const DOMAIN_TOOL_GROUPS = [
+  { re: /sent|smtp|mail\s*status|email\s*capabilit/i, names: ["get_sent_mail", "get_mail_status"] },
+  { re: /image|picture|photo|draw|diagram|chart|graph|visual|linkedin|social|account/i, names: ["generate_image", "create_diagram", "get_connected_accounts"] },
+  { re: /click.*button|fill.*form|automate|web\s*app|browser[\s-]use|walkthrough|scrape.*site|interact.*page/i, names: ["run_browser_task"] },
+  { re: /shut\s*down|restart|reboot|sleep|hibernate|abort|system\s*mode|lock|face|biometric|operator|security|enroll/i, names: ["power_control", "toggle_system_mode", "lock_cooper", "get_security_status", "list_enrolled_operators", "open_biometric_portal"] },
+  { re: /memory\s*status|knowledge\s*graph|openviking|context\s*database|wiki|voice|speech/i, names: ["get_memory_status", "search_context_database", "get_speech_engine_status"] },
+  { re: /project|git|github|repo|issue|push|commit|pull|status|code|vs\s*code|start.*app|stop.*app|server|demo/i, names: ["git_status", "open_project", "run_project", "stop_project", "record_project_demo", "github_list_repos", "github_get_notifications", "github_create_repo", "github_create_issue"] },
+  { re: /screen|screenshot|record|recording|video|demo|clip/i, names: ["take_screenshot", "start_screen_recording", "stop_screen_recording", "record_project_demo"] },
+  { re: /bare\s*hand|stage|glass|board|present|card|hologra/i, names: ["barehands_present", "barehands_add_card", "barehands_clear_board", "barehands_get_board_state"] },
+  { re: /hud|arc\s*reactor|reactor|globe|sound|sfx|effect|iron\s*hand|rotate|scale|pan|explode|deconstruct|reassemble|reset.*model|target|3d/i, names: ["sound_effect", "set_hud_mode", "set_arc_reactor_power", "ironhands_transform", "ironhands_set_target", "ironhands_explode_model", "ironhands_reset_transform"] },
+  { re: /brainstorm|mind\s*map|jarvis\s*flow|canvas|tree|map\s*out/i, names: ["brainstorm_topic", "open_brainstorm_canvas", "get_brainstorm_tree"] },
+  { re: /god.?s.?eye|satellite|flight|aircraft|airspace|military|iss|space\s*station|orbit|earthquake|cable|thermal|flir|night\s*vision|crt|optics|recon|fly\s*to/i, names: ["godseye_launch", "godseye_orbit", "godseye_set_optics", "godseye_toggle_layer", "godseye_scan_airspace", "godseye_iss_tracker"] },
+  { re: /gesture|hand|pinch|swipe|peace|thumbs|fist|air\s*mouse/i, names: ["get_gesture_controller_status", "trigger_gesture_action"] },
+  { re: /paper|papers|arxiv|openalex|europe\s*pmc|scholar|study|research\s*paper|doi|citation/i, names: ["lookup_scientific_papers"] },
+];
+
+/**
+ * Select Core tools + matching domain tools for the current query/recent history
+ * so normal turns avoid sending all 75 JSON tool schemas (~65% payload reduction).
+ */
+export function selectToolsForQuery(query = "", history = []) {
+  const recent = history.slice(-2).map((m) => m?.content || "").join(" ");
+  const text = `${query} ${recent}`;
+  const selected = new Set(CORE_TOOL_NAMES);
+  for (const grp of DOMAIN_TOOL_GROUPS) {
+    if (grp.re.test(text)) {
+      for (const name of grp.names) selected.add(name);
+    }
+  }
+  return TOOLS.filter((t) => selected.has(t.function.name));
+}
 
 /**
  * Detect language switch commands or ongoing Urdu conversation,
@@ -1756,6 +2011,19 @@ export function checkAndPersistLanguageSwitch(query) {
  *   { phase: "permission", approvalId, tool, args, summary }
  *   { phase: "final", type, reply, imagePath?, actions, pendingApproval? }
  */
+const ACTION_INTENT_RE = /\b(open|play|search|google|youtube|tab|minimize|maximize|restore|focus|close|type|write|launch|start|run|lock|shutdown|restart|sleep|kh[oau]l[ao]?|chal[ao]?|play\s*karo|likh[ao]?|type\s*karo|minimize\s*karo|band\s*karo)\b|کھول|چلاؤ|پلے|لکھ|سرچ|ٹیب|منیمائز|نوٹ\s*پیڈ|براؤزر/i;
+
+function enforceTruthfulReply(reply, toolResults) {
+  const clean = String(reply || "").trim();
+  if (!toolResults.length) return clean;
+  if (toolResults.some((t) => !t.result?.error)) return clean;
+  const lastErr = toolResults[toolResults.length - 1]?.result?.error || "Tool failed";
+  if (/^\s*(done|ok|okay|opened|played|minimized|maximized|closed|typed|launched|sent|hogaya|ho\s*gaya|کھل\s*گیا|ہو\s*گیا)/i.test(clean)) {
+    return `Could not complete that: ${lastErr}`;
+  }
+  return clean || `Could not complete that: ${lastErr}`;
+}
+
 export async function* askAssistantStream(text, history = []) {
   const query = String(text || "").trim();
   if (!query) throw new Error("Empty query");
@@ -1767,16 +2035,28 @@ export async function* askAssistantStream(text, history = []) {
   createdDrafts.length = 0;
   pendingRequests.length = 0;
   const actions = [];
-  const model = assistantFastModel();
+  const toolResults = [];
+  const model = getSetting("assistant_fast_model")
+    ? assistantFastModel()
+    : (getSetting("assistant_model") ? assistantModel() : assistantFastModel());
   const messages = [
     { role: "system", content: systemPrompt() },
     ...history.slice(-6).filter((m) => m && m.role && m.content),
     { role: "user", content: query },
   ];
 
+  // Fast path for pure conversational greetings (zero tool schema overhead)
+  if (SMALL_TALK.test(query)) {
+    const quick = cleanMarkup(await chat(messages, { model, temperature: 0.4 })).trim();
+    yield { phase: "final", type: "text", reply: quick || "Hello, Ihsan. At your service.", actions };
+    return;
+  }
+
+  const activeTools = selectToolsForQuery(query, history);
   let ackSent = false;
+  let retriedMissingTool = false;
   for (let step = 0; step < 5; step++) {
-    const msg = await chatWithTools(messages, TOOLS, { model });
+    const msg = await chatWithTools(messages, activeTools, { model });
     const calls = msg.tool_calls || [];
 
     if (!calls.length) {
@@ -1793,13 +2073,24 @@ export async function* askAssistantStream(text, history = []) {
     }
 
     if (!calls.length) {
-      const reply = cleanMarkup(msg.content).trim();
+      // Prevent model from hallucinating "Done / Opened / Hogaya" on action commands without calling a tool
+      if (!retriedMissingTool && toolResults.length === 0 && ACTION_INTENT_RE.test(query)) {
+        retriedMissingTool = true;
+        messages.push({ role: "assistant", content: (msg.content || "").trim() || "(no tool call)" });
+        messages.push({
+          role: "user",
+          content: "SYSTEM CHECK: You answered with text without invoking any tool. Call the matching tool NOW (e.g. play_youtube, browser_control, open_browser, window_control, type_text, launch_software, etc.) OR state honestly what failed/cannot be done. Never claim Done/Opened without executing the tool.",
+        });
+        continue;
+      }
+
+      const reply = enforceTruthfulReply(cleanMarkup(msg.content), toolResults);
       const imagePath = generatedImages[generatedImages.length - 1];
       const draftId = createdDrafts[createdDrafts.length - 1]?.id;
       const pendingApproval = pendingRequests[pendingRequests.length - 1];
       yield imagePath
-        ? { phase: "final", type: "image", reply: reply || "Done — here is the image.", imagePath, actions, draftId, pendingApproval }
-        : { phase: "final", type: "text", reply, actions, draftId, pendingApproval };
+        ? { phase: "final", type: "image", reply: reply || "Done — here is the image.", imagePath, actions, toolResults, draftId, pendingApproval }
+        : { phase: "final", type: "text", reply, actions, toolResults, draftId, pendingApproval };
       return;
     }
 
@@ -1816,6 +2107,7 @@ export async function* askAssistantStream(text, history = []) {
       try { result = await runTool(call.function.name, args); }
       catch (e) { result = { error: e.message }; }
       actions.push(call.function.name);
+      toolResults.push({ tool: call.function.name, args, result });
       messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
 
       if (result?.permission_required && result?.approval_id) {
@@ -1831,13 +2123,13 @@ export async function* askAssistantStream(text, history = []) {
   }
 
   const finalText = await chat([...messages, { role: "user", content: "Give your final concise spoken answer now." }], { model });
-  const clean = cleanMarkup(finalText).trim();
+  const clean = enforceTruthfulReply(cleanMarkup(finalText), toolResults);
   const imagePath = generatedImages[generatedImages.length - 1];
   const draftId = createdDrafts[createdDrafts.length - 1]?.id;
   const pendingApproval = pendingRequests[pendingRequests.length - 1];
   yield imagePath
-    ? { phase: "final", type: "image", reply: clean, imagePath, actions, draftId, pendingApproval }
-    : { phase: "final", type: "text", reply: clean, actions, draftId, pendingApproval };
+    ? { phase: "final", type: "image", reply: clean, imagePath, actions, toolResults, draftId, pendingApproval }
+    : { phase: "final", type: "text", reply: clean, actions, toolResults, draftId, pendingApproval };
 }
 
 /**

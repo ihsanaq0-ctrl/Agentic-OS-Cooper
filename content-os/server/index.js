@@ -23,6 +23,7 @@ import { subscribeJob, subscribeGlobal, broadcastGlobal } from "./sse.js";
 import { startScheduler, computeNextRun, nextCronRun } from "./sourceScheduler.js";
 import { collectResearch } from "./collectors/research.js";
 import { generateCaption, refineCaption, generateDraftImage } from "./ai/contentAgent.js";
+import { listSpecialists } from "./ai/specialists.js";
 import { listImageModels, transcribeAudio, textToSpeech } from "./ai/openrouter.js";
 import { rankPendingArticles } from "./ai/rankArticles.js";
 import {
@@ -37,7 +38,8 @@ import { twitterConfigured, publishTwitterPost } from "./publishers/twitter.js";
 import { generateBriefing, getOrGenerateBriefing } from "./ai/briefing.js";
 import { markBriefingPlayed, listBriefings, getLatestBriefing } from "./db.js";
 import { askAssistant, askAssistantStream } from "./ai/assistant.js";
-import { buildAuthUrl, exchangeCode, gmailConfigured } from "./google/oauth.js";
+import { buildAuthUrl, exchangeCode, gmailConfigured, hasGmailSendScope } from "./google/oauth.js";
+import { sendEmail, getMailCapabilities, verifySmtp, listSentEmails } from "./mail/sender.js";
 import { syncMail, syncExpenses, startAutoSync } from "./autoSync.js";
 import { isSystemModeEnabled } from "./system/controller.js";
 
@@ -96,7 +98,7 @@ app.use("/api", voiceRouter);
 const ok = (res, data) => res.json(data);
 const fail = (res, code, msg) => res.status(code).json({ error: msg });
 const asyncRoute = (fn) => (req, res) =>
-  Promise.resolve(fn(req, res)).catch((err) => fail(res, 500, err.message));
+  Promise.resolve(fn(req, res)).catch((err) => fail(res, err.statusCode || 500, err.message));
 
 // "Today" as a YYYY-MM-DD string in the configured timezone. Transaction
 // occurred_at and task due_date are stored as date-only strings, so plain
@@ -162,6 +164,7 @@ app.put("/api/settings", (req, res) => {
 });
 
 app.get("/api/models/images", asyncRoute(async (_req, res) => ok(res, await listImageModels())));
+app.get("/api/specialists", (_req, res) => ok(res, listSpecialists()));
 
 // ── Sources ──────────────────────────────────────────────────────
 app.get("/api/sources", (_req, res) => ok(res, listSources()));
@@ -722,7 +725,14 @@ app.delete("/api/tasks/:id", (req, res) => {
 // ── Gmail OAuth ──────────────────────────────────────────────────
 app.get("/api/gmail/status", (_req, res) => {
   const t = getGmailTokens();
-  ok(res, { configured: gmailConfigured(), connected: Boolean(t?.refresh_token), email: t?.email ?? null });
+  const canSend = hasGmailSendScope();
+  ok(res, {
+    configured: gmailConfigured(),
+    connected: Boolean(t?.refresh_token),
+    email: t?.email ?? null,
+    canSend,
+    needsReconnectForSend: Boolean(t?.refresh_token) && !canSend,
+  });
 });
 
 app.get("/api/gmail/connect", (_req, res) => {
@@ -756,7 +766,7 @@ app.get("/api/mail", asyncRoute(async (req, res) => {
     const last = Number(getSetting("last_mail_sync_at") || 0);
     if (Date.now() - last > 120_000 || req.query.fresh === "1") {
       setSetting("last_mail_sync_at", String(Date.now()));
-      syncMail({ days: 3, maxResults: 20 }).catch(() => {});
+      syncMail({ days: 3, maxResults: 20 }).catch(() => { });
     }
   }
   ok(res, listMailMessages({ limit: Number(req.query.limit) || 20 }));
@@ -765,6 +775,24 @@ app.get("/api/mail", asyncRoute(async (req, res) => {
 app.post("/api/mail/sync", asyncRoute(async (req, res) => {
   const days = Math.max(1, Number(req.body?.days) || 7);
   ok(res, await syncMail({ days }));
+}));
+
+app.get("/api/mail/capabilities", (_req, res) => {
+  ok(res, getMailCapabilities());
+});
+
+app.get("/api/mail/sent", (req, res) => {
+  ok(res, listSentEmails({ limit: Number(req.query.limit) || 20 }));
+});
+
+app.post("/api/mail/verify", asyncRoute(async (_req, res) => {
+  ok(res, await verifySmtp());
+}));
+
+app.post("/api/mail/send", asyncRoute(async (req, res) => {
+  const result = await sendEmail(req.body || {});
+  broadcastGlobal({ type: "mail:sent", mail: result });
+  ok(res, result);
 }));
 
 // ── Expenses / income ────────────────────────────────────────────
@@ -842,8 +870,18 @@ app.get("/api/dashboard", (req, res) => {
     },
     mail: listMailMessages({ limit: 8 }),
     tasks: listTasks({ dueDate: todayISODate() }),
-    gmail: { connected: Boolean(getGmailTokens()?.refresh_token), configured: gmailConfigured() },
-    voice: { tts_provider: getAllSettings().tts_provider || "openrouter" },
+    gmail: {
+      connected: Boolean(getGmailTokens()?.refresh_token),
+      configured: gmailConfigured(),
+      canSend: hasGmailSendScope(),
+    },
+    mailCapabilities: getMailCapabilities(),
+    voice: {
+      tts_provider: getAllSettings().tts_provider || "gemini_studio",
+      tts_model: getAllSettings().tts_model || "gemini-3.1-flash-tts-preview",
+      tts_voice: getAllSettings().tts_voice || "Charon",
+      assistant_language: getAllSettings().assistant_language || "English",
+    },
     autoUpdateHours: Number(getAllSettings().auto_update_hours || 0),
   });
 });

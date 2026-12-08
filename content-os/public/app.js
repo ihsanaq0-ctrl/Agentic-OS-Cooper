@@ -58,8 +58,43 @@ $$(".navtab").forEach((b) => b.addEventListener("click", () => showView(b.datase
 // HUD ↔ Content System navigation
 function enterContentSystem() { showView("sources"); }
 $("#enterContent")?.addEventListener("click", enterContentSystem);
+$("#navContentStudioBtn")?.addEventListener("click", enterContentSystem);
 $("#backToHud")?.addEventListener("click", () => showView("home"));
 $("#homeSettings")?.addEventListener("click", () => showView("settings"));
+
+// Compact Tools dropdown menu in header (fixed-positioned so horizontal header scroll never clips it)
+const modulesBtn = $("#modulesMenuBtn");
+const modulesDropdown = $("#modulesMenuDropdown");
+function positionModulesMenu() {
+  if (!modulesBtn || !modulesDropdown) return;
+  const r = modulesBtn.getBoundingClientRect();
+  const w = Math.max(modulesDropdown.offsetWidth || 210, 210);
+  const left = Math.max(12, Math.min(r.right - w, window.innerWidth - w - 12));
+  modulesDropdown.style.top = `${Math.round(r.bottom + 8)}px`;
+  modulesDropdown.style.left = `${Math.round(left)}px`;
+  modulesDropdown.style.right = "auto";
+}
+function closeModulesMenu() {
+  if (!modulesDropdown) return;
+  modulesDropdown.classList.add("hidden");
+  modulesBtn?.setAttribute("aria-expanded", "false");
+}
+modulesBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const wasHidden = modulesDropdown.classList.contains("hidden");
+  modulesDropdown.classList.toggle("hidden", !wasHidden);
+  modulesBtn.setAttribute("aria-expanded", String(wasHidden));
+  if (wasHidden) positionModulesMenu();
+});
+modulesDropdown?.addEventListener("click", () => closeModulesMenu());
+window.addEventListener("resize", () => {
+  if (modulesDropdown && !modulesDropdown.classList.contains("hidden")) positionModulesMenu();
+});
+document.addEventListener("click", (e) => {
+  if (modulesDropdown && !modulesDropdown.classList.contains("hidden") && !e.target.closest(".modules-menu-wrap")) {
+    closeModulesMenu();
+  }
+});
 
 // Latest generated content, shown inside the HUD's Content System tile. Clicking
 // an item jumps straight into the Studio with that draft open.
@@ -85,6 +120,7 @@ async function loadContentLatest() {
     box.innerHTML = `<div class="hud-empty">Couldn’t load content.</div>`;
   }
 }
+window.loadContentLatest = loadContentLatest;
 
 // ── Health ───────────────────────────────────────────────────────
 async function health() {
@@ -93,7 +129,11 @@ async function health() {
     state.services = h.services;
     $("#serverStatus").textContent = "Server online";
     $("#serverStatus").classList.add("online");
-    $("#queuePill").textContent = `Queue: ${h.queue}`;
+    const qp = $("#queuePill");
+    if (qp) {
+      qp.textContent = `Queue: ${h.queue}`;
+      qp.classList.toggle("hidden", !(Number(h.queue) > 0));
+    }
   } catch {
     $("#serverStatus").textContent = "Server offline";
     $("#serverStatus").classList.remove("online");
@@ -586,9 +626,11 @@ async function loadSettings() {
   $("#setResearchModel").value = s.research_model || "";
   $("#setImageContentModel").value = s.image_content_model || "";
   if ($("#setAssistantLanguage")) $("#setAssistantLanguage").value = s.assistant_language || "English";
-  $("#setTtsProvider").value = s.tts_provider || "openrouter";
+  if ($("#setMailSendProvider")) $("#setMailSendProvider").value = s.mail_send_provider || "auto";
+  $("#setTtsProvider").value = s.tts_provider || "gemini_studio";
   $("#setTtsModel").value = s.tts_model || "";
   $("#setTtsVoice").value = s.tts_voice || "";
+  if ($("#setVoicePreset")) $("#setVoicePreset").value = matchVoicePresetKey(s);
   $("#setTranscribeModel").value = s.transcribe_model || "";
   $("#setAutoUpdate").value = s.auto_update_hours ?? "6";
   try { $("#setNiche").value = JSON.parse(s.niche_keywords || "[]").join(", "); } catch { $("#setNiche").value = ""; }
@@ -689,6 +731,7 @@ $("#saveSettings").addEventListener("click", async () => {
       research_model: $("#setResearchModel").value,
       image_content_model: $("#setImageContentModel").value,
       assistant_language: $("#setAssistantLanguage")?.value || "English",
+      mail_send_provider: $("#setMailSendProvider")?.value || "auto",
       tts_provider: $("#setTtsProvider").value,
       tts_model: $("#setTtsModel").value,
       tts_voice: $("#setTtsVoice").value,
@@ -699,22 +742,40 @@ $("#saveSettings").addEventListener("click", async () => {
   } catch (e) { toast(e.message, "error"); }
 });
 
+const VOICE_PRESETS = {
+  win_david: { label: "David Male (Unlimited)", provider: "windows_local", model: "windows-sapi", voice: "Microsoft David Desktop", lang: "English" },
+  win_zira: { label: "Zira Female (Unlimited)", provider: "windows_local", model: "windows-sapi", voice: "Microsoft Zira Desktop", lang: "English" },
+  cooper_studio_charon: { label: "Charon (AI Studio)", provider: "gemini_studio", model: "gemini-3.1-flash-tts-preview", voice: "Charon", lang: "English" },
+  cooper_studio_orus: { label: "Orus (AI Studio)", provider: "gemini_studio", model: "gemini-3.1-flash-tts-preview", voice: "Orus", lang: "English" },
+  cooper_studio_fenrir: { label: "Fenrir (AI Studio)", provider: "gemini_studio", model: "gemini-3.1-flash-tts-preview", voice: "Fenrir", lang: "English" },
+  cooper_studio_kore: { label: "Kore (AI Studio)", provider: "gemini_studio", model: "gemini-3.1-flash-tts-preview", voice: "Kore", lang: "English" },
+  cooper_studio_puck: { label: "Puck (AI Studio)", provider: "gemini_studio", model: "gemini-3.1-flash-tts-preview", voice: "Puck", lang: "English" },
+  groq_troy: { label: "Groq Troy Male", provider: "groq_tts", model: "canopylabs/orpheus-v1-english", voice: "troy", lang: "English" },
+  groq_diana: { label: "Groq Diana Female", provider: "groq_tts", model: "canopylabs/orpheus-v1-english", voice: "diana", lang: "English" },
+  google_fast_neural: { label: "Fast Neural", provider: "google", model: "en-US-Standard-D", voice: "en-US-Standard-D", lang: "English" },
+  jarvis_gb: { label: "JARVIS Butler", provider: "google", model: "en-GB-Journey-O", voice: "en-GB-Journey-O", lang: "English" },
+  jarvis_local: { label: "VoiceStudio (:3900)", provider: "voicestudio", model: "tts-1", voice: "jarvis-prime", lang: "English" },
+  onyx: { label: "Onyx", provider: "openrouter", model: "tts-1", voice: "onyx", lang: "English" },
+  fable: { label: "Fable", provider: "openrouter", model: "tts-1", voice: "fable", lang: "English" },
+  journey_f: { label: "Journey Female", provider: "google", model: "en-US-Journey-F", voice: "en-US-Journey-F", lang: "English" },
+  journey_d: { label: "Journey Male", provider: "google", model: "en-US-Journey-D", voice: "en-US-Journey-D", lang: "English" },
+  urdu_f: { label: "Urdu Female", provider: "google", model: "ur-PK-Standard-A", voice: "ur-PK-Standard-A", lang: "Urdu" },
+  urdu_m: { label: "Urdu Male", provider: "browser", model: "", voice: "ur-PK-Asad", lang: "Urdu" },
+  browser: { label: "Browser Voice", provider: "browser", model: "", voice: "", lang: "English" },
+};
+
+function matchVoicePresetKey(v = {}) {
+  const provider = v.tts_provider || "";
+  const voice = v.tts_voice || "";
+  const match = Object.entries(VOICE_PRESETS).find(([, p]) =>
+    p.provider === provider && (!p.voice || p.voice === voice)
+  );
+  return match ? match[0] : "";
+}
+
 // Voice preset quick selector
 $("#setVoicePreset")?.addEventListener("change", (e) => {
-  const val = e.target.value;
-  if (!val) return;
-  const presets = {
-    jarvis_gb: { provider: "google", model: "en-GB-Journey-O", voice: "en-GB-Journey-O" },
-    jarvis_local: { provider: "voicestudio", model: "tts-1", voice: "jarvis-prime" },
-    onyx: { provider: "openrouter", model: "tts-1", voice: "onyx" },
-    fable: { provider: "openrouter", model: "tts-1", voice: "fable" },
-    journey_f: { provider: "google", model: "en-US-Journey-F", voice: "en-US-Journey-F" },
-    journey_d: { provider: "google", model: "en-US-Journey-D", voice: "en-US-Journey-D" },
-    urdu_f: { provider: "google", model: "ur-PK-Standard-A", voice: "ur-PK-Standard-A" },
-    urdu_m: { provider: "google", model: "ur-PK-Standard-B", voice: "ur-PK-Standard-B" },
-    browser: { provider: "browser", model: "", voice: "" },
-  };
-  const cfg = presets[val];
+  const cfg = VOICE_PRESETS[e.target.value];
   if (cfg) {
     $("#setTtsProvider").value = cfg.provider;
     $("#setTtsModel").value = cfg.model;
@@ -832,21 +893,54 @@ function connectEvents() {
   es.onerror = () => {};
 }
 
-// ── Gmail connect (Settings) ─────────────────────────────────────
+// ── Gmail connect & SMTP outbound (Settings) ──────────────────────
 async function renderGmailStatus() {
   try {
-    const s = await api("/api/gmail/status");
+    const caps = await api("/api/mail/capabilities");
     const el = $("#gmailStatus");
-    if (!el) return;
-    if (!s.configured) {
-      el.innerHTML = `<span class="badge failed">not configured · add GOOGLE_CLIENT_ID/SECRET to .env</span>`;
-    } else if (s.connected) {
-      el.innerHTML = `<span class="badge completed">connected${s.email ? " · " + escapeHtml(s.email) : ""}</span>`;
-    } else {
-      el.innerHTML = `<span class="badge pending">configured · not connected</span>`;
+    if (el) {
+      const g = caps.gmail || {};
+      if (!g.configured) {
+        el.innerHTML = `<span class="badge failed">Gmail OAuth: not configured</span>`;
+      } else if (g.connected && g.canSend) {
+        el.innerHTML = `<span class="badge completed">Gmail connected (read + send)${g.email ? " · " + escapeHtml(g.email) : ""}</span>`;
+      } else if (g.connected) {
+        el.innerHTML = `<span class="badge pending">Gmail connected (read-only · reconnect to enable send)${g.email ? " · " + escapeHtml(g.email) : ""}</span>`;
+      } else {
+        el.innerHTML = `<span class="badge pending">Gmail OAuth configured · not connected</span>`;
+      }
+    }
+    const smtpEl = $("#smtpStatus");
+    if (smtpEl) {
+      const st = caps.smtp || {};
+      if (st.configured) {
+        smtpEl.innerHTML = `<span class="badge completed">SMTP ready · ${escapeHtml(st.host)}:${st.port} (${escapeHtml(st.from || st.user)})</span>`;
+      } else {
+        smtpEl.innerHTML = `<span class="badge pending">SMTP not set · add SMTP_USER &amp; SMTP_PASS in .env</span>`;
+      }
     }
   } catch { /* ignore */ }
 }
+$("#verifySmtpBtn")?.addEventListener("click", async () => {
+  const smtpEl = $("#smtpStatus");
+  if (smtpEl) smtpEl.innerHTML = `<span class="badge pending">Testing SMTP connection…</span>`;
+  try {
+    const r = await api("/api/mail/verify", { method: "POST" });
+    if (r.ok) {
+      if (smtpEl) smtpEl.innerHTML = `<span class="badge completed">SMTP verified ✓ · ${escapeHtml(r.host)}:${r.port}</span>`;
+      toast("SMTP connection verified!", "success");
+    } else {
+      if (smtpEl) smtpEl.innerHTML = `<span class="badge failed">${escapeHtml(r.error || "SMTP verify failed")}</span>`;
+      toast(r.error || "SMTP verification failed", "error");
+    }
+  } catch (e) {
+    toast(e.message, "error");
+    renderGmailStatus();
+  }
+});
+$("#openComposeFromSettings")?.addEventListener("click", () => {
+  if (window.HUD?.openCompose) window.HUD.openCompose({});
+});
 $("#gmailConnect")?.addEventListener("click", async () => {
   try {
     const { url } = await api("/api/gmail/connect");

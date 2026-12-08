@@ -23,22 +23,30 @@
         <div class="logo-icon">◎</div>
         <div>
           <h1 id="brandTitle">Agentic OS</h1>
-          <p class="subtitle" id="brandSub">Command · Expenses · Mail · Tasks · Content</p>
+          <p class="subtitle" id="brandSub">Cooper · Autonomous Workspace</p>
         </div>
       </div>
       <div class="header-actions">
-        <button class="header-btn sys-mode-btn" id="sysModeBtn" title="Toggle System Automation Mode">⚡ System Mode: OFF</button>
-        <button class="header-btn home-only" id="gestureCamStartBtn" title="Toggle Hand Gesture Control (Air Mouse, Swipes, Approvals)" style="background:rgba(0,243,255,0.15);border-color:rgba(0,243,255,0.6);color:#00f3ff;">🖐️ Gestures: OFF</button>
-        <button class="header-btn home-only" id="toggleGesturePipBtn" title="Toggle Gesture Camera HUD Monitor" style="background:rgba(255,255,255,0.06);border-color:rgba(255,255,255,0.2);color:#94a3b8;">👁️ Vision PIP</button>
-        <button class="header-btn home-only" id="launchBarehandsBtn" title="Launch Bare Hands gestural control" style="background:rgba(111,229,214,0.15);border-color:rgba(111,229,214,0.6);color:#6fe5d6;">🖐️ Bare Hands</button>
-        <button class="header-btn home-only" id="launchJarvisFlowBtn" title="Launch Jarvis Flow gesture mind mapping" style="background:rgba(0,243,255,0.15);border-color:rgba(0,243,255,0.5);color:#00f3ff;">🧠 Jarvis Flow</button>
-        <button class="header-btn home-only" id="launchGodsEyeBtn" title="Launch God's Eye 3D Earth Reconnaissance" style="background:rgba(56,189,248,0.15);border-color:rgba(56,189,248,0.6);color:#38bdf8;">🌐 God's Eye</button>
-        <a href="http://localhost:3113" target="_blank" class="header-btn home-only" id="navMemoryGraphBtn" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;background:rgba(168,85,247,0.15);border-color:rgba(168,85,247,0.6);color:#c084fc;" title="AgentMemory Live Knowledge Graph Viewer">🕸️ Memory Graph</a>
-        <a href="/admin" class="header-btn home-only" id="navBioAdminBtn" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="Face Auth Admin">👤 Admin</a>
+        <button class="header-btn sys-mode-btn" id="sysModeBtn" title="Toggle System Automation Mode">⚡ System: OFF</button>
+        <button class="header-btn home-only" id="gestureCamStartBtn" title="Toggle Hand Gesture Control (Air Mouse, Swipes, Approvals)">🖐️ Gestures: OFF</button>
+
+        <div class="modules-menu-wrap home-only">
+          <button class="header-btn" id="modulesMenuBtn" type="button" aria-expanded="false" title="Workspace Modules &amp; Engines">⊞ Tools ▾</button>
+          <div class="modules-dropdown hidden" id="modulesMenuDropdown">
+            <button class="modules-item" id="toggleGesturePipBtn" type="button">👁️ Vision PIP</button>
+            <button class="modules-item" id="launchBarehandsBtn" type="button">🖐️ Bare Hands Stage</button>
+            <button class="modules-item" id="launchJarvisFlowBtn" type="button">🧠 Jarvis Flow</button>
+            <button class="modules-item" id="launchGodsEyeBtn" type="button">🌐 God's Eye 3D</button>
+            <button class="modules-item" id="navContentStudioBtn" type="button">◎ Content Studio</button>
+            <a href="http://localhost:3113" target="_blank" class="modules-item" id="navMemoryGraphBtn">🕸️ Memory Graph</a>
+            <a href="/admin" class="modules-item" id="navBioAdminBtn">👤 Face Admin</a>
+          </div>
+        </div>
+
         <button class="header-btn home-only" id="manualLockBtn" title="Lock Cooper &amp; Face Login">🔒 Lock</button>
         <button class="header-btn back-hud" id="backToHud">← Dashboard</button>
         <button class="header-btn home-only" id="homeSettings">⚙ Settings</button>
-        <span id="queuePill" class="status-pill">Queue: 0</span>
+        <span id="queuePill" class="status-pill hidden">Queue: 0</span>
         <span id="serverStatus" class="status-pill">Checking…</span>
       </div>
     </header>
@@ -46,11 +54,11 @@
     <!-- ── HOME / HUD ──────────────────────────────────────────── -->
     <section class="view active" id="view-home">
 
-      <div class="hud-grid">
+      <div class="hud-grid" id="hudGrid" data-active-panel="">
 
 
         <!-- Expenses -->
-        <div class="hud-panel hud-expenses">
+        <div class="hud-panel hud-expenses" data-panel="expenses">
 
           <div class="hud-panel-head">
             <span class="hud-panel-title">Expenses</span>
@@ -63,6 +71,7 @@
               </div>
               <button class="header-btn hud-sync-btn hidden" id="expSync">↻ Process</button>
               <button class="header-btn hud-sync-btn" id="uploadStatementBtn" title="Upload Bank Statement PDF">📄 Statement</button>
+              <button class="hud-panel-close" data-close-panel title="Close panel">×</button>
             </div>
           </div>
           <div class="exp-totals">
@@ -115,10 +124,27 @@
             <canvas id="globeCanvas"></canvas>
             <canvas id="arcReactorCanvas" class="hidden"></canvas>
           </div>
-          <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px;">
+          <div class="stage-controls">
             <div class="assistant-status" id="assistantStatus">Idle</div>
-            <button class="header-btn compact hud-mode-toggle" id="hudModeToggle" title="Toggle Globe / Arc Reactor" style="font-size:10px;padding:2px 8px;color:#f59e0b;border-color:rgba(245,158,11,0.4);">⚡ Arc Reactor</button>
-            <button class="header-btn compact" id="hudExplodeBtn" title="IronHands Holographic Explode Disassembly" style="font-size:10px;padding:2px 8px;color:#ef4444;border-color:rgba(239,68,68,0.4);">💥 Explode</button>
+            <button class="header-btn compact hud-stop-btn hidden" id="hudStopBtn" title="Stop Cooper Now (Esc)">■ Stop</button>
+            <button class="header-btn compact hud-lang-toggle" id="hudLangBtn" title="Toggle Cooper Language (EN / UR)">EN</button>
+            <select id="hudVoiceSelect" class="header-btn compact hud-voice-select" title="Quick Switch Cooper Voice">
+              <option value="win_david">🎙️ David Male (Unlimited Fast)</option>
+              <option value="win_zira">👩 Zira Female (Unlimited Fast)</option>
+              <option value="cooper_studio_charon">✨ Charon (AI Studio 10/day)</option>
+              <option value="cooper_studio_orus">🎩 Orus (AI Studio 10/day)</option>
+              <option value="cooper_studio_fenrir">🛡️ Fenrir (AI Studio 10/day)</option>
+              <option value="cooper_studio_kore">🌸 Kore (AI Studio 10/day)</option>
+              <option value="cooper_studio_puck">🎭 Puck (AI Studio 10/day)</option>
+              <option value="groq_troy">⚡ Groq Troy Male (Terms req.)</option>
+              <option value="groq_diana">⚡ Groq Diana Female (Terms req.)</option>
+              <option value="urdu_f">🇵🇰 Urdu Female</option>
+              <option value="urdu_m">🇵🇰 Urdu Male (Browser/Studio)</option>
+              <option value="jarvis_local">🤖 VoiceStudio (:3900)</option>
+              <option value="browser">💻 Browser Voice (0ms)</option>
+            </select>
+            <button class="header-btn compact hud-mode-toggle" id="hudModeToggle" title="Toggle Globe / Arc Reactor">⚡ Arc Reactor</button>
+            <button class="header-btn compact hud-explode-toggle" id="hudExplodeBtn" title="IronHands Holographic Explode Disassembly">💥 Explode</button>
           </div>
 
           <!-- HITL System Permission Request Card -->
@@ -136,18 +162,20 @@
 
           <button class="chat-history-pill hidden" id="chatHistoryPill">⌃ Chat history</button>
           <div class="assistant-bar">
-            <input type="text" id="assistantInput" placeholder="Ask Cooper anything, or “look at my screen…”" />
+            <input type="text" id="assistantInput" placeholder="Ask Cooper anything, e.g. “check my recent emails”…" />
             <button id="assistantSend">Send</button>
           </div>
 
-          <!-- Quick Action Chips -->
+          <!-- Single-row Context Switcher & Quick Prompts -->
           <div class="quick-chips">
-            <button class="chip-btn" data-prompt="Look at my screen and tell me what's on it">👁 Screen Vision</button>
-            <button class="chip-btn" data-prompt="Give me my morning briefing">🎙 Morning Briefing</button>
-            <button class="chip-btn" data-prompt="List my git projects in workspace">💻 Dev Projects</button>
-            <button class="chip-btn" data-prompt="Analyze my spending velocity and budget burn rate">📊 Burn Rate</button>
-            <button class="chip-btn" data-prompt="Deconstruct the Arc Reactor components in 3D for inspection">🖐️ Explode Reactor</button>
-            <button class="chip-btn" data-prompt="Launch God's Eye View 3D satellite reconnaissance">🛰️ Orbital Recon</button>
+            <button class="chip-btn panel-switch-btn" data-open-panel="mail" title="Toggle Recent Mail">📬 Mail</button>
+            <button class="chip-btn panel-switch-btn" data-open-panel="expenses" title="Toggle Expenses">💰 Expenses</button>
+            <button class="chip-btn panel-switch-btn" data-open-panel="tasks" title="Toggle Tasks">✓ Tasks</button>
+            <button class="chip-btn panel-switch-btn" data-open-panel="content" title="Toggle Content">◎ Content</button>
+            <span class="chips-divider"></span>
+            <button class="chip-btn" data-prompt="Look at my screen and tell me what's on it">👁 Screen</button>
+            <button class="chip-btn" data-prompt="Give me my morning briefing">🎙 Briefing</button>
+            <button class="chip-btn" data-prompt="List my git projects in workspace">💻 Projects</button>
           </div>
           <div class="assistant-reply" id="assistantReply"></div>
           <div class="chat-history-panel hidden" id="chatHistoryPanel">
@@ -163,8 +191,11 @@
         </div>
 
         <!-- Tasks -->
-        <div class="hud-panel hud-tasks">
-          <div class="hud-panel-head"><span class="hud-panel-title">Tasks · Today</span></div>
+        <div class="hud-panel hud-tasks" data-panel="tasks">
+          <div class="hud-panel-head">
+            <span class="hud-panel-title">Tasks · Today</span>
+            <button class="hud-panel-close" data-close-panel title="Close panel">×</button>
+          </div>
           <div class="task-add">
             <input type="text" id="taskInput" placeholder="Add a task for today" />
             <button id="taskAdd">+</button>
@@ -173,26 +204,39 @@
         </div>
 
         <!-- Recent mails -->
-        <div class="hud-panel hud-mail">
+        <div class="hud-panel hud-mail" data-panel="mail">
           <div class="hud-panel-head">
             <span class="hud-panel-title">Recent Mail</span>
-            <button class="header-btn" id="mailSync">Sync</button>
+            <div class="hud-head-actions">
+              <button class="header-btn hud-sync-btn" id="mailComposeBtn">Compose</button>
+              <button class="header-btn hud-sync-btn" id="mailSync">Sync</button>
+              <button class="hud-panel-close" data-close-panel title="Close panel">×</button>
+            </div>
           </div>
           <div class="mail-list" id="mailList"></div>
         </div>
 
         <!-- Content system tile -->
-        <div class="hud-panel hud-content" id="contentTile">
+        <div class="hud-panel hud-content" id="contentTile" data-panel="content">
+          <div class="hud-panel-head">
+            <span class="hud-panel-title">Content System</span>
+            <button class="hud-panel-close" data-close-panel title="Close panel">×</button>
+          </div>
           <div class="content-card">
-            <div class="cc-head">
-              <span class="ct-icon">◎</span>
-              <span class="ct-title">Content System</span>
-            </div>
             <div class="cc-list" id="contentLatest">
               <div class="hud-empty">Loading latest content…</div>
             </div>
             <button class="cc-enter" id="enterContent">Enter content system →</button>
           </div>
+        </div>
+
+        <!-- Contextual Active Task Inspector (Research, Weather, Projects, Briefing, Output) -->
+        <div class="hud-panel hud-task" id="hudTaskPanel" data-panel="task">
+          <div class="hud-panel-head">
+            <span class="hud-panel-title" id="taskPanelTitle">Task Output</span>
+            <button class="hud-panel-close" data-close-panel title="Close panel">×</button>
+          </div>
+          <div class="task-output-body" id="taskOutputBody"></div>
         </div>
       </div>
     </section>
@@ -464,22 +508,32 @@
         </div>
 
         <div class="card">
-          <h2>Gmail (mail &amp; expenses)</h2>
-          <p class="hint">Connect Gmail (read-only) to fetch recent mail and auto-extract income &amp; expenses on the dashboard.</p>
+          <h2>Gmail &amp; Outbound Mail (SMTP / OAuth)</h2>
+          <p class="hint">Connect Gmail to read/send mail &amp; extract expenses, or configure lightweight direct SMTP (no Docker/VPS needed).</p>
           <div id="gmailStatus" class="service-flags"></div>
           <div class="btn-row">
-            <button class="connect-btn" id="gmailConnect">Connect Gmail</button>
+            <button class="connect-btn" id="gmailConnect">Connect / Reconnect Gmail</button>
             <button class="header-btn" id="gmailDisconnect">Disconnect</button>
           </div>
+          <div id="smtpStatus" class="service-flags mt"></div>
+          <div class="btn-row">
+            <button class="header-btn" id="verifySmtpBtn">Test SMTP Connection</button>
+            <button class="header-btn" id="openComposeFromSettings">Compose Test Email</button>
+          </div>
+          <label for="setMailSendProvider" class="mt">Preferred outbound transport</label>
+          <select id="setMailSendProvider">
+            <option value="auto">Auto (Gmail OAuth Send → fallback SMTP)</option>
+            <option value="gmail">Gmail OAuth API</option>
+            <option value="smtp">Direct SMTP (Nodemailer)</option>
+          </select>
           <label for="setAutoUpdate" class="mt">Auto-update every (hours)</label>
           <input type="number" id="setAutoUpdate" min="0" step="1" placeholder="6" />
           <p class="hint">Background poll to refresh mail &amp; expenses. Minimum 1 hour; set <code>0</code> to turn off.</p>
           <details class="help">
-            <summary>Setup notes</summary>
+            <summary>Setup notes (Gmail &amp; Direct SMTP)</summary>
             <ul>
-              <li>Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to <code>.env</code> (see <code>.env.example</code>).</li>
-              <li>In Google Cloud, enable the <b>Gmail API</b> and add redirect URI <code>http://localhost:3950/api/gmail/callback</code>.</li>
-              <li>Scope used is <code>gmail.readonly</code> only.</li>
+              <li><b>Gmail OAuth:</b> Add <code>GOOGLE_CLIENT_ID</code> &amp; <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code>, enable Gmail API, redirect URI <code>http://localhost:3950/api/gmail/callback</code>, scopes <code>gmail.readonly</code> + <code>gmail.send</code>.</li>
+              <li><b>Direct SMTP (Fastest):</b> Set <code>SMTP_USER</code> (e.g. Gmail) &amp; <code>SMTP_PASS</code> (16-char Google App Password) in <code>.env</code>. Optional custom <code>SMTP_HOST</code> &amp; <code>SMTP_PORT</code>.</li>
             </ul>
           </details>
         </div>
@@ -495,17 +549,32 @@
         </div>
 
         <div class="card">
-          <h2>AI models (OpenRouter)</h2>
+          <h2>AI models (Multi-Provider / Free Brains)</h2>
+          <datalist id="freeBrainModels">
+            <option value="nvidia/nemotron-3-ultra-550b-a55b">Nemotron 3 Ultra 550B via NVIDIA NIM (~3.1s, heavy tools)</option>
+            <option value="gemini-3.5-flash">Google Gemini 3.5 Flash (Free tier, 1M ctx, multimodal)</option>
+            <option value="gemini-3.5-flash-lite">Google Gemini 3.5 Flash Lite (Ultra-fast instant chat)</option>
+            <option value="mistralai/mistral-large-4-1t-a52b">Mistral Large 4 (1T MoE) via NVIDIA NIM (~7s, coding/JSON)</option>
+            <option value="minimaxai/minimax-m3.1-flash">MiniMax M3.1 Flash via NVIDIA NIM (~1.2s, tool-capable)</option>
+            <option value="nvidia/nemotron-3.5-lightning-30b-a3b">Nemotron 3.5 Lightning 30B via NVIDIA NIM (~0.9s, ultra-fast)</option>
+            <option value="moonshotai/kimi-k3.1-pro">Kimi K3.1 Pro via NVIDIA NIM (Flagship 1M ctx, slower)</option>
+            <option value="nvidia/nemotron-3-ultra-550b-a55b:free">Nemotron 3 Ultra 550B via OpenRouter (Free, tools)</option>
+            <option value="nvidia/nemotron-3.5-super-vl:free">Nemotron 3.5 Super VL via OpenRouter (Free, vision+tools)</option>
+            <option value="google/gemma-4-31b-it:free">Gemma 4 31B via OpenRouter (Free, tools+JSON)</option>
+            <option value="openrouter/free">OpenRouter Auto Free Router (Tool-aware)</option>
+            <option value="openai/gpt-oss-120b">OpenAI GPT-OSS 120B via Groq (Fast free fallback)</option>
+            <option value="qwen/qwen3.8-27b">Qwen 3.8 27B via Groq (Free)</option>
+          </datalist>
           <label for="setTextModel">Text / caption model</label>
-          <input type="text" id="setTextModel" placeholder="anthropic/claude-sonnet-4" />
-          <label for="setAssistantModel" class="mt">Jarvis assistant model (tool-capable)</label>
-          <input type="text" id="setAssistantModel" placeholder="anthropic/claude-sonnet-4" />
-          <label for="setAssistantFastModel" class="mt">Jarvis fast reply model (instant chat)</label>
-          <input type="text" id="setAssistantFastModel" placeholder="llama-3.1-8b-instant" />
+          <input type="text" id="setTextModel" list="freeBrainModels" placeholder="gemini-3.5-flash" />
+          <label for="setAssistantModel" class="mt">Specialist / heavy brain (tool-capable)</label>
+          <input type="text" id="setAssistantModel" list="freeBrainModels" placeholder="nvidia/nemotron-3-ultra-550b-a55b" />
+          <label for="setAssistantFastModel" class="mt">Cooper fast reply model (instant chat)</label>
+          <input type="text" id="setAssistantFastModel" list="freeBrainModels" placeholder="gemini-3.5-flash-lite" />
           <label for="setResearchModel" class="mt">Research model</label>
-          <input type="text" id="setResearchModel" placeholder="perplexity/sonar" />
+          <input type="text" id="setResearchModel" list="freeBrainModels" placeholder="gemini-3.5-flash" />
           <label for="setImageContentModel" class="mt">Content image model</label>
-          <input type="text" id="setImageContentModel" placeholder="openai/gpt-image-2" />
+          <input type="text" id="setImageContentModel" placeholder="google/gemini-2.5-flash-image" />
           <label for="setImageModel" class="mt">Fallback image model</label>
           <input type="text" id="setImageModel" placeholder="google/gemini-2.5-flash-image" />
           <button class="header-btn mt" id="loadImageModels">Load image models</button>
@@ -532,28 +601,41 @@
           <label for="setVoicePreset" class="mt">Voice Persona Preset</label>
           <select id="setVoicePreset">
             <option value="">-- Quick Select Preset --</option>
-            <option value="jarvis_gb">🇬🇧 JARVIS Butler (en-GB-Journey-O // Google)</option>
+            <option value="win_david">🎙️ David Deep Male (Windows Unlimited &lt;0.4s)</option>
+            <option value="win_zira">👩 Zira Female (Windows Unlimited &lt;0.4s)</option>
+            <option value="cooper_studio_charon">✨ Cooper Studio Male (Charon // AI Studio 10/day)</option>
+            <option value="cooper_studio_orus">🎩 Cooper Studio Calm (Orus // AI Studio 10/day)</option>
+            <option value="cooper_studio_fenrir">🛡️ Cooper Studio Bold (Fenrir // AI Studio 10/day)</option>
+            <option value="cooper_studio_kore">🌸 Studio Natural Female (Kore // AI Studio 10/day)</option>
+            <option value="cooper_studio_puck">🎭 Studio Light (Puck // AI Studio 10/day)</option>
+            <option value="groq_troy">⚡ Groq Troy Male (Orpheus 100/day)</option>
+            <option value="groq_diana">⚡ Groq Diana Female (Orpheus 100/day)</option>
+            <option value="google_fast_neural">⚡ Google Neural Fast (&lt;0.7s)</option>
+            <option value="jarvis_gb">🇬🇧 JARVIS Butler (en-GB-Journey-O // Google Cloud)</option>
             <option value="jarvis_local">🤖 JARVIS Local Butler (jarvis-prime // VoiceStudio)</option>
-            <option value="onyx">🎙️ Onyx Deep Male (onyx // OpenRouter)</option>
-            <option value="fable">🎩 Fable British Male (fable // OpenRouter)</option>
+            <option value="onyx">🎙️ Onyx Deep Male (onyx // OpenAI/OR)</option>
+            <option value="fable">🎩 Fable British Male (fable // OpenAI/OR)</option>
             <option value="journey_f">👩 Journey Realistic Female (en-US-Journey-F // Google)</option>
             <option value="journey_d">👨 Journey Realistic Male (en-US-Journey-D // Google)</option>
             <option value="urdu_f">🇵🇰 Urdu Female (ur-PK-Standard-A // Google)</option>
-            <option value="urdu_m">🇵🇰 Urdu Male (ur-PK-Standard-B // Google)</option>
+            <option value="urdu_m">🇵🇰 Urdu Male (ur-PK-Standard-B // Browser/Google)</option>
             <option value="browser">💻 Browser Default Voice (Instant Offline)</option>
           </select>
 
           <label for="setTtsProvider" class="mt">Voice provider</label>
           <select id="setTtsProvider">
-            <option value="google">Google Cloud TTS (ultra-realistic Journey / Neural2)</option>
+            <option value="windows_local">Windows Local Male/Female (Unlimited, &lt;0.4s)</option>
+            <option value="gemini_studio">Google AI Studio Voice (10/day Free Tier)</option>
+            <option value="groq_tts">Groq Orpheus Studio TTS (Requires Terms Accept)</option>
+            <option value="google">Google Fast Neural / Cloud TTS (&lt;0.7s)</option>
             <option value="openrouter">OpenRouter / OpenAI TTS (tts-1)</option>
             <option value="voicestudio">VoiceStudio OmniVoice (Local Jarvis butler, :3900)</option>
             <option value="browser">Browser voice (instant, offline)</option>
           </select>
           <label for="setTtsModel" class="mt">TTS model / voice name</label>
-          <input type="text" id="setTtsModel" placeholder="en-US-Journey-F or tts-1" />
+          <input type="text" id="setTtsModel" placeholder="gemini-3.1-flash-tts-preview" />
           <label for="setTtsVoice" class="mt">Voice</label>
-          <input type="text" id="setTtsVoice" placeholder="en-US-Journey-F (or alloy / onyx)" />
+          <input type="text" id="setTtsVoice" placeholder="Charon (or Orus / Fenrir / Kore / Puck)" />
           <label for="setTranscribeModel" class="mt">Transcription model</label>
           <input type="text" id="setTranscribeModel" placeholder="whisper-large-v3" />
         </div>
@@ -566,6 +648,31 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- Compose Email modal -->
+  <div id="composeMailModal" class="modal hidden">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-head">
+        <h3>Compose Email</h3>
+        <button class="history-panel-close" id="composeModalClose">×</button>
+      </div>
+      <input type="hidden" id="composeReplyMsgId" value="" />
+      <label for="composeTo">To</label>
+      <input type="text" id="composeTo" placeholder="recipient@example.com (comma-separated for multiple)" />
+      <label class="mt" for="composeSubject">Subject</label>
+      <input type="text" id="composeSubject" placeholder="Subject line" />
+      <label class="mt" for="composeBody">Message</label>
+      <textarea id="composeBody" rows="6" placeholder="Write your message (English or اردو)..."></textarea>
+      <label class="mt" for="composeProvider">Transport</label>
+      <select id="composeProvider">
+        <option value="auto">Auto (Gmail Send or Direct SMTP)</option>
+        <option value="gmail">Gmail OAuth</option>
+        <option value="smtp">Direct SMTP</option>
+      </select>
+      <button class="btn-primary mt" id="composeSubmitBtn">Send Email</button>
+      <p id="composeError" class="modal-error hidden"></p>
+    </div>
   </div>
 
   <!-- Schedule modal -->

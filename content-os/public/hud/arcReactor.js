@@ -194,8 +194,15 @@ class ArcReactor {
   resize() {
     if (!this.canvas || !this.renderer || !this.camera) return;
     const wrap = this.canvas.parentElement;
-    const w = wrap?.clientWidth || 360;
-    const h = wrap?.clientHeight || 360;
+    const w = wrap?.clientWidth || 300;
+    const h = wrap?.clientHeight || 300;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w <= 0 || h <= 0) return;
+    if (w === this._lastW && h === this._lastH && dpr === this._lastDpr) return;
+    this._lastW = w;
+    this._lastH = h;
+    this._lastDpr = dpr;
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -299,9 +306,11 @@ class ArcReactor {
     const arcEl = document.getElementById("arcReactorCanvas");
     const toggleBtn = document.getElementById("hudModeToggle");
 
+    const ihWidget = document.getElementById("ironhandsTelemetry");
     if (this.mode === "arc_reactor") {
       if (globeEl) globeEl.classList.add("hidden");
       if (arcEl) arcEl.classList.remove("hidden");
+      if (ihWidget) ihWidget.classList.remove("hidden");
       if (toggleBtn) {
         toggleBtn.textContent = "🌍 Show Globe";
         toggleBtn.style.color = "#6fe5d6";
@@ -311,6 +320,7 @@ class ArcReactor {
     } else {
       if (arcEl) arcEl.classList.add("hidden");
       if (globeEl) globeEl.classList.remove("hidden");
+      if (ihWidget) ihWidget.classList.add("hidden");
       if (toggleBtn) {
         toggleBtn.textContent = "⚡ Arc Reactor";
         toggleBtn.style.color = "#f59e0b";
@@ -335,6 +345,7 @@ class ArcReactor {
   animate() {
     if (!this.isRunning) return;
     requestAnimationFrame(this.animate);
+    if (this.mode === "arc_reactor") this.resize();
 
     // Ease speed
     this.speed += (this.targetSpeed - this.speed) * 0.06;

@@ -42,11 +42,15 @@ export const config = {
   googleTtsVoice: process.env.GOOGLE_TTS_VOICE ?? "en-US-Journey-F",
 
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? "",
-  openrouterBaseUrl: process.env.OPENROUTER_BASE_URL ?? (process.env.GROQ_API_KEY ? "https://api.groq.com/openai/v1" : "https://openrouter.ai/api/v1"),
+  openrouterBaseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
   openrouterSiteUrl: process.env.OPENROUTER_SITE_URL ?? "",
   openrouterSiteName: process.env.OPENROUTER_SITE_NAME ?? "Content Agent OS",
 
   groqApiKey: process.env.GROQ_API_KEY ?? "",
+
+  nvidiaApiKey: process.env.NVIDIA_API_KEY ?? "",
+  nvidiaBaseUrl: process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1",
+  nvidiaModel: process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b",
 
   // News API & Weather API
   newsApiKey: process.env.NEWS_API_KEY || process.env.NEWSAPI_KEY || process.env.NEWSDATA_API_KEY || "",
@@ -96,11 +100,30 @@ export const config = {
     process.env.GOOGLE_REDIRECT_URI ??
     `${process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT || 3000}`}/api/gmail/callback`,
 
+  // Direct Lightweight SMTP (Gmail App Password, Outlook, Resend, SES, or custom SMTP)
+  smtpHost: process.env.SMTP_HOST ?? "",
+  smtpPort: Number(process.env.SMTP_PORT || 0),
+  smtpSecure: process.env.SMTP_SECURE === "true" || process.env.SMTP_SECURE === "1",
+  smtpUser: process.env.SMTP_USER ?? "",
+  smtpPass: process.env.SMTP_PASS ?? "",
+  smtpFromEmail: process.env.SMTP_FROM_EMAIL ?? process.env.SMTP_USER ?? "",
+  smtpFromName: process.env.SMTP_FROM_NAME ?? "Cooper (Agentic OS)",
+
   // Seed defaults — the live values are stored in app_settings (DB) and
   // editable from the Settings tab. These only seed the first run.
   defaults: {
     freshnessHours: Number(process.env.DEFAULT_FRESHNESS_HOURS ?? 24),
-    textModel: process.env.OPENROUTER_TEXT_MODEL ?? (process.env.GEMINI_API_KEY ? "gemini-3.5-flash" : (process.env.GROQ_API_KEY ? "openai/gpt-oss-120b" : "gemini-3.5-flash")),
+    textModel:
+      process.env.OPENROUTER_TEXT_MODEL ??
+      (process.env.GEMINI_API_KEY
+        ? "gemini-3.5-flash"
+        : process.env.NVIDIA_API_KEY
+          ? (process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b")
+          : process.env.OPENROUTER_API_KEY
+            ? "openrouter/free"
+            : process.env.GROQ_API_KEY
+              ? "openai/gpt-oss-120b"
+              : "gemini-3.5-flash"),
     imageModel: process.env.OPENROUTER_IMAGE_MODEL ?? "google/gemini-2.5-flash-image",
     timezone: process.env.DEFAULT_TIMEZONE ?? "Asia/Karachi",
   },
@@ -111,6 +134,7 @@ export function serviceStatus() {
     firecrawl: Boolean(config.firecrawlApiKey),
     gemini: Boolean(config.geminiApiKey),
     googleTts: Boolean(config.googleTtsApiKey),
+    nvidia: Boolean(config.nvidiaApiKey),
     openrouter: Boolean(config.openrouterApiKey),
     groq: Boolean(config.groqApiKey),
     ollama: Boolean(config.ollamaBaseUrl),
@@ -121,6 +145,11 @@ export function serviceStatus() {
     twitter: Boolean(config.twitterApiKey && config.twitterAccessToken),
     instagram: Boolean(config.instagramAccessToken && config.instagramAccountId),
     gmail: Boolean(config.googleClientId && config.googleClientSecret),
+    smtp: Boolean(
+      config.smtpUser &&
+      config.smtpPass &&
+      (config.smtpHost || /@(gmail|googlemail|outlook|hotmail|live|zoho)\.com$/i.test(config.smtpUser))
+    ),
     news: Boolean(config.newsApiKey || process.env.NEWS_API_KEY || process.env.NEWSAPI_KEY),
     weather: Boolean(config.weatherApiKey || process.env.OPENWEATHER_API_KEY || process.env.WEATHER_API_KEY),
   };

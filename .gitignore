@@ -43,6 +43,11 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Python cache
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
 # Conversation notes & backups
 Antigravity last conversation*.txt
 *.txt.bak

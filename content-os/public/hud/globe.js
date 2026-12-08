@@ -72,9 +72,20 @@ function initGlobe(canvas, wrap) {
   let micLevel = 0;      // 0..1 live mic amplitude
   let micSmooth = 0;
 
+  let lastW = 0;
+  let lastH = 0;
+  let lastDpr = 0;
+
   function resize() {
-    const w = wrap.clientWidth || 360;
-    const h = wrap.clientHeight || 360;
+    const w = wrap.clientWidth || 300;
+    const h = wrap.clientHeight || 300;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w <= 0 || h <= 0) return;
+    if (w === lastW && h === lastH && dpr === lastDpr) return;
+    lastW = w;
+    lastH = h;
+    lastDpr = dpr;
+    renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -84,8 +95,15 @@ function initGlobe(canvas, wrap) {
   // wrap can resize without a window resize (grid reflow) — observe it.
   if (window.ResizeObserver) new ResizeObserver(resize).observe(wrap);
 
+  let spatialX = 0;
+  let spatialY = 0;
+  let spatialScale = 1.0;
+  let spatialRotX = 0;
+  let spatialHasRot = false;
+
   function animate() {
     requestAnimationFrame(animate);
+    resize();
     globe.rotation.y += speed;
     speed += (baseSpeed - speed) * 0.05;
     wire.material.opacity += (targetOpacity - wire.material.opacity) * 0.08;
@@ -93,8 +111,14 @@ function initGlobe(canvas, wrap) {
 
     // Smooth the mic level and use it to pulse the globe + emit waves.
     micSmooth += (micLevel - micSmooth) * 0.25;
-    const pulse = 1 + micSmooth * 0.12;
+    const pulse = (1 + micSmooth * 0.12) * spatialScale;
     globe.scale.setScalar(pulse);
+    globe.position.x += (spatialX - globe.position.x) * 0.16;
+    globe.position.y += (spatialY - globe.position.y) * 0.16;
+    if (spatialHasRot) {
+      globe.rotation.x += (spatialRotX - globe.rotation.x) * 0.16;
+      globe.rotation.z += (0.36 - globe.rotation.z) * 0.08;
+    }
     points.material.opacity = 0.55 + micSmooth * 0.45;
     const t = performance.now() / 1000;
     for (const w of waves) {
@@ -107,7 +131,10 @@ function initGlobe(canvas, wrap) {
   }
   animate();
 
-  wrap.addEventListener("click", () => window.dispatchEvent(new CustomEvent("globe:click")));
+  wrap.addEventListener("click", (e) => {
+    if (e.detail === -1 || window.__cooperSuppressGlobeClick) return;
+    window.dispatchEvent(new CustomEvent("globe:click"));
+  });
 
   window.addEventListener("assistant:state", (e) => {
     const s = e.detail?.state;
@@ -122,15 +149,37 @@ function initGlobe(canvas, wrap) {
     micLevel = Math.max(0, Math.min(1, e.detail?.level || 0));
   });
 
-  // IronHands & Jarvis-CV 3D manipulation interface
+  // IronHands & GestureEngine 3D manipulation interface
   window.cooperGlobe = {
     rotate(dx, dy) {
-      globe.rotation.y += dx * 0.03;
-      globe.rotation.x += dy * 0.03;
+      globe.rotation.y += dx * 0.08;
+      spatialRotX = Math.max(-1.1, Math.min(1.1, (spatialHasRot ? spatialRotX : globe.rotation.x) + dy * 0.08));
+      spatialHasRot = true;
+    },
+    pan(dx, dy) {
+      spatialX = Math.max(-0.9, Math.min(0.9, spatialX + dx));
+      spatialY = Math.max(-0.7, Math.min(0.7, spatialY + dy));
+    },
+    setTransform(t = {}) {
+      if (typeof t.x === "number") spatialX = Math.max(-0.9, Math.min(0.9, t.x * 0.45));
+      if (typeof t.y === "number") spatialY = Math.max(-0.7, Math.min(0.7, t.y * 0.45));
+      if (typeof t.scale === "number") spatialScale = Math.max(0.55, Math.min(1.85, t.scale));
+      if (typeof t.rotY === "number") globe.rotation.y = t.rotY;
+      if (typeof t.rotX === "number") {
+        spatialRotX = Math.max(-1.1, Math.min(1.1, t.rotX));
+        spatialHasRot = true;
+      }
+    },
+    resetTransform() {
+      spatialX = 0;
+      spatialY = 0;
+      spatialScale = 1.0;
+      spatialRotX = 0;
+      spatialHasRot = false;
     },
     zoom(delta) {
       camera.position.z = Math.max(1.6, Math.min(5.5, camera.position.z - delta * 3));
-    }
+    },
   };
 }
 

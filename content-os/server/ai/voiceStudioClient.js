@@ -13,25 +13,35 @@ const VOICESTUDIO_BASE_URL = (
 
 const DEFAULT_VOICE = process.env.VOICESTUDIO_VOICE || "jarvis-prime";
 const DEFAULT_TIMEOUT_MS = 8000;
+const HEALTH_CACHE_TTL_MS = 30000;
+
+let healthCache = { checkedAt: 0, alive: false };
 
 /**
- * Checks whether VoiceStudio local server is running and healthy.
+ * Checks whether VoiceStudio local server is running and healthy (cached 30s
+ * so offline voice checks do not add repeated latency on every STT/TTS turn).
  * @returns {Promise<boolean>}
  */
 export async function isVoiceStudioAlive() {
+  const now = Date.now();
+  if (now - healthCache.checkedAt < HEALTH_CACHE_TTL_MS) {
+    return healthCache.alive;
+  }
+  let alive = false;
   try {
     const res = await fetch(`${VOICESTUDIO_BASE_URL}/health`, {
       method: "GET",
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(800),
     });
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
-      return data?.status === "ok" || res.status === 200;
+      alive = data?.status === "ok" || res.status === 200;
     }
   } catch {
-    // Offline
+    alive = false;
   }
-  return false;
+  healthCache = { checkedAt: now, alive };
+  return alive;
 }
 
 /**

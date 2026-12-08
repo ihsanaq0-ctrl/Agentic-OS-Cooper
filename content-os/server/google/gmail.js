@@ -1,5 +1,7 @@
 import { google } from "googleapis";
-import { getAuthorizedClient } from "./oauth.js";
+import { getAuthorizedClient, hasGmailSendScope } from "./oauth.js";
+import { getGmailTokens } from "../db.js";
+import { buildRawMimeMessage, formatFromHeader } from "../mail/mime.js";
 
 // Transaction-signalling terms — narrows the candidate set before any LLM
 // expense extraction runs. Combine with a `newer_than:Nd` window per call.
@@ -110,4 +112,91 @@ export async function fetchRecentMessages({ maxResults = 50, days = 7, query, wi
     }
   });
   return results.filter(Boolean).sort((a, b) => (b.internal_date || 0) - (a.internal_date || 0));
+}
+
+/**
+ * Fetch thread metadata + RFC Message-ID header for replying in-thread.
+ */
+export async function getMessageReplyContext(messageId) {
+  const api = gmail();
+  const msg = await api.users.messages.get({
+    userId: "me",
+    id: messageId,
+    format: "metadata",
+    metadataHeaders: ["From", "Reply-To", "Subject", "Message-ID", "References"],
+  });
+  const headers = msg.data.payload?.headers ?? [];
+  const replyTo = parseFrom(header(headers, "Reply-To") || header(headers, "From"));
+  return {
+    threadId: msg.data.threadId || null,
+    toAddr: replyTo.addr || null,
+    subject: header(headers, "Subject") || "",
+    inReplyTo: header(headers, "Message-ID") || null,
+    references: [header(headers, "References"), header(headers, "Message-ID")].filter(Boolean).join(" ").trim() || null,
+  };
+}
+
+/**
+ * Send an outbound email through the connected Gmail account.
+ */
+export async function sendGmailMessage({
+  to,
+  cc = [],
+  bcc = [],
+  subject,
+  text,
+  html,
+  replyTo,
+  threadId,
+  inReplyTo,
+  references,
+  fromName,
+}) {
+  if (!hasGmailSendScope()) {
+    throw new Error(
+      "Gmail is connected in read-only mode. Click 'Reconnect Gmail' in Settings to allow sending, or configure SMTP in .env."
+    );
+  }
+
+  const tokens = getGmailTokens();
+  const fromEmail = tokens?.email || "";
+  const from = formatFromHeader(fromEmail, fromName);
+  const raw = buildRawMimeMessage({
+    from,
+    to,
+    cc,
+    bcc,
+    subject,
+    text,
+    html,
+    replyTo,
+    inReplyTo,
+    references,
+  });
+
+  try {
+    const api = gmail();
+    const res = await api.users.messages.send({
+      userId: "me",
+      requestBody: {
+        raw,
+        ...(threadId ? { threadId } : {}),
+      },
+    });
+    return {
+      provider: "gmail",
+      from: fromEmail || from || "connected Gmail account",
+      messageId: res.data?.id || null,
+      threadId: res.data?.threadId || threadId || null,
+    };
+  } catch (err) {
+    const status = err?.code || err?.response?.status;
+    const msg = String(err?.message || "");
+    if (status === 403 || /insufficient.*(permission|scope)/i.test(msg)) {
+      throw new Error(
+        "Gmail token lacks send permission (read-only token). Reconnect Gmail in Settings or configure SMTP in .env."
+      );
+    }
+    throw new Error(`Gmail send failed: ${msg}`);
+  }
 }

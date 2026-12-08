@@ -45,11 +45,11 @@ def get_llm(model_override=None):
     ollama_url = os.getenv("OLLAMA_BASE_URL")
 
     if gemini_key:
-        model = model_override or "gemini-2.5-flash"
+        model = model_override or os.getenv("GEMINI_AGENT_MODEL", "gemini-3.5-flash-lite")
         return ChatGoogle(model=model, api_key=gemini_key)
 
     if openrouter_key:
-        model = model_override or os.getenv("OPENROUTER_TEXT_MODEL", "google/gemini-2.5-flash")
+        model = model_override or os.getenv("OPENROUTER_TEXT_MODEL", "google/gemini-3.5-flash")
         return ChatOpenAI(
             model=model,
             base_url="https://openrouter.ai/api/v1",
@@ -87,10 +87,13 @@ def run_task(prompt, url=None, browser_type="chromium", headless=False, duration
 
     llm = get_llm(model_override)
 
-    # Initialize browser with fallback
+    # Initialize browser with fallback (`chrome` attaches to open Chrome and does not accept `headless`)
     chosen_browser = (browser_type or "chromium").lower()
     try:
-        browser_instance = Browser(kind=chosen_browser, headless=headless)
+        browser_kwargs = {"kind": chosen_browser}
+        if chosen_browser != "chrome":
+            browser_kwargs["headless"] = headless
+        browser_instance = Browser(**browser_kwargs)
     except Exception as e:
         sys.stderr.write(f"[browser_agent] Failed to attach to {chosen_browser} ({e}), falling back to chromium...\n")
         browser_instance = Browser(kind="chromium", headless=headless)

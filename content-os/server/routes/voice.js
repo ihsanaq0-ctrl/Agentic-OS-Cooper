@@ -67,9 +67,11 @@ router.post("/assistant/stream", async (req, res) => {
 });
 
 router.post("/assistant/transcribe", asyncRoute(async (req, res) => {
-  const { audio, format } = req.body || {};
+  const { audio, format, language } = req.body || {};
   if (!audio) return fail(res, 400, "audio (base64) is required");
-  const text = await transcribeAudio(String(audio), format || "webm", {});
+  const text = await transcribeAudio(String(audio), format || "webm", {
+    language: language || "en",
+  });
   ok(res, { text });
 }));
 
@@ -79,8 +81,8 @@ router.post("/assistant/speak", asyncRoute(async (req, res) => {
   if (getAllSettings().tts_provider === "browser") {
     return fail(res, 409, "TTS provider is set to browser");
   }
-  const { b64, mime } = await textToSpeech(text, {});
-  ok(res, { audio: b64, mime });
+  const { b64, mime, source, voice, fallbackUsed, warning } = await textToSpeech(text, {});
+  ok(res, { audio: b64, mime, source, voice, fallbackUsed: Boolean(fallbackUsed), ...(warning ? { warning } : {}) });
 }));
 
 export default router;

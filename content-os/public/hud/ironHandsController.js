@@ -45,6 +45,7 @@ class IronHandsController {
   setTarget(target) {
     const norm = String(target || "").toLowerCase();
     this.activeTarget = norm.includes("globe") ? "globe" : "arc_reactor";
+    this.telemetryEl?.classList.toggle("hidden", this.activeTarget !== "arc_reactor");
     this.updateTelemetryUI();
 
     if (window.arcReactor && typeof window.arcReactor.setMode === "function") {
@@ -61,6 +62,7 @@ class IronHandsController {
    */
   processHandTracking(results) {
     if (!this.isEnabled) return;
+    if (window.gestureEngine?.draggingPanel) return;
     const multiLandmarks = results.multiHandLandmarks;
 
     if (!multiLandmarks || multiLandmarks.length === 0) {
@@ -73,7 +75,12 @@ class IronHandsController {
       return;
     }
 
-    // ── DUAL-HAND GESTURE: HOLOGRAPHIC EXPLODE DISASSEMBLY ──────────
+    // Keep target synced with whichever 3D centerpiece is visible
+    if (window.arcReactor?.mode) {
+      this.activeTarget = window.arcReactor.mode === "arc_reactor" ? "arc_reactor" : "globe";
+    }
+
+    // ── DUAL-HAND GESTURE: HOLOGRAPHIC EXPLODE & SCALE ──────────────
     if (multiLandmarks.length >= 2) {
       const h1 = multiLandmarks[0];
       const h2 = multiLandmarks[1];
@@ -81,11 +88,15 @@ class IronHandsController {
 
       if (this.lastTwoHandDist !== null) {
         const delta = currentDist - this.lastTwoHandDist;
-        // Spreading hands apart explodes components; pulling together reassembles
-        if (Math.abs(delta) > 0.015) {
+        if (Math.abs(delta) > 0.012) {
           this.setGripState("EXPLODING");
-          const nextExplode = Math.max(0.0, Math.min(1.0, this.transform.explodeFactor + delta * 3.5));
-          this.setExplodeFactor(nextExplode);
+          this.transform.scale = Math.max(0.6, Math.min(2.2, this.transform.scale + delta * 1.8));
+          if (this.activeTarget === "arc_reactor") {
+            const nextExplode = Math.max(0.0, Math.min(1.0, this.transform.explodeFactor + delta * 3.2));
+            this.setExplodeFactor(nextExplode);
+          } else {
+            this.applyTransform();
+          }
         }
       }
       this.lastTwoHandDist = currentDist;
@@ -94,39 +105,44 @@ class IronHandsController {
       this.lastTwoHandDist = null;
     }
 
-    // ── SINGLE-HAND KINETIC MANIPULATION ───────────────────────────
+    // ── SINGLE-HAND KINETIC MANIPULATION (MIRRORED X) ───────────────
     const lm = multiLandmarks[0];
-    const palmX = lm[9].x;
+    const palmX = 1 - lm[9].x; // Mirrored to match user view
     const palmY = lm[9].y;
+    const palmScale = Math.max(0.06, Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y));
+    const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / palmScale;
 
-    // Detect posture
-    const isPinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.06;
-    const isFist = lm[8].y > lm[6].y && lm[12].y > lm[10].y && lm[16].y > lm[14].y && lm[20].y > lm[18].y;
+    const wrist = lm[0];
+    const curled = (tip, pip) =>
+      Math.hypot(lm[tip].x - wrist.x, lm[tip].y - wrist.y) <
+      Math.hypot(lm[pip].x - wrist.x, lm[pip].y - wrist.y) * 1.06;
+    const isFist = curled(8, 6) && curled(12, 10) && curled(16, 14) && curled(20, 18);
+    const isPinch = !isFist && pinchRatio < 0.36;
 
-    // 1. CLOSED FIST: 3D TRANSLATION / PAN
+    // 1. CLOSED FIST HOLD OVER 3D CORE: 3D TRANSLATION / PAN
     if (isFist) {
-      this.setGripState("FIST_LOCKED");
       if (this.lastPalmPos) {
-        const dx = (palmX - this.lastPalmPos.x) * 3.2;
-        const dy = (this.lastPalmPos.y - palmY) * 3.2; // Invert screen Y
-
-        this.transform.x = Math.max(-2.2, Math.min(2.2, this.transform.x + dx));
-        this.transform.y = Math.max(-1.8, Math.min(1.8, this.transform.y + dy));
-        this.applyTransform();
+        const dx = (palmX - this.lastPalmPos.x) * 3.0;
+        const dy = (this.lastPalmPos.y - palmY) * 3.0;
+        if (Math.hypot(dx, dy) > 0.015) {
+          this.setGripState("FIST_LOCKED");
+          this.transform.x = Math.max(-2.2, Math.min(2.2, this.transform.x + dx));
+          this.transform.y = Math.max(-1.8, Math.min(1.8, this.transform.y + dy));
+          this.applyTransform();
+        }
       }
       this.lastPalmPos = { x: palmX, y: palmY };
       return;
     }
 
-    // 2. PINCH: MULTI-AXIS ROTATION (PITCH & YAW)
-    if (isPinch) {
+    // 2. PINCH OVER 3D STAGE: MULTI-AXIS ROTATION (PITCH & YAW)
+    if (isPinch && window.gestureEngine?.isCursorOverCore?.()) {
       this.setGripState("PINCH");
       if (this.lastPalmPos) {
-        const dYaw = (palmX - this.lastPalmPos.x) * 4.5;
-        const dPitch = (palmY - this.lastPalmPos.y) * 4.5;
-
+        const dYaw = (palmX - this.lastPalmPos.x) * 5.0;
+        const dPitch = (palmY - this.lastPalmPos.y) * 5.0;
         this.transform.rotY += dYaw;
-        this.transform.rotX += dPitch;
+        this.transform.rotX = Math.max(-1.4, Math.min(1.4, this.transform.rotX + dPitch));
         this.applyTransform();
       }
       this.lastPalmPos = { x: palmX, y: palmY };
@@ -161,6 +177,10 @@ class IronHandsController {
 
   toggleExplode() {
     const next = this.transform.explodeFactor > 0.1 ? 0.0 : 0.85;
+    if (next > 0 && window.arcReactor && window.arcReactor.mode !== "arc_reactor") {
+      window.arcReactor.setMode("arc_reactor");
+    }
+    this.telemetryEl?.classList.toggle("hidden", next === 0 && window.arcReactor?.mode !== "arc_reactor");
     this.setExplodeFactor(next);
     if (window.soundEngine) {
       window.soundEngine.play(next > 0 ? "repulsor" : "lock");
@@ -182,6 +202,7 @@ class IronHandsController {
     };
     this.setGripState("FREE");
     this.applyTransform();
+    window.cooperGlobe?.resetTransform?.();
 
     if (window.soundEngine) {
       window.soundEngine.play("select");
@@ -196,11 +217,9 @@ class IronHandsController {
       window.arcReactor.setTransform(this.transform);
     }
 
-    // 2. If Globe active
-    if (this.activeTarget === "globe" && window.cooperGlobe) {
-      if (typeof window.cooperGlobe.rotate === "function") {
-        window.cooperGlobe.rotate(this.transform.rotY * 0.05, this.transform.rotX * 0.05);
-      }
+    // 2. Sync 3D Wireframe Globe cleanly
+    if (window.cooperGlobe && typeof window.cooperGlobe.setTransform === "function") {
+      window.cooperGlobe.setTransform(this.transform);
     }
 
     this.updateTelemetryUI();
@@ -246,6 +265,7 @@ class IronHandsController {
     if (!wrap) return;
 
     let isDragging = false;
+    let movedPx = 0;
     let dragMode = "rotate"; // rotate (left click) or pan (right click / shift)
     let startX = 0;
     let startY = 0;
@@ -255,6 +275,7 @@ class IronHandsController {
       if (e.target.tagName === "BUTTON" || e.target.closest("button")) return;
 
       isDragging = true;
+      movedPx = 0;
       startX = e.clientX;
       startY = e.clientY;
       dragMode = e.shiftKey || e.button === 2 ? "pan" : "rotate";
@@ -264,8 +285,11 @@ class IronHandsController {
 
     window.addEventListener("mousemove", (e) => {
       if (!isDragging) return;
-      const dx = (e.clientX - startX) * 0.008;
-      const dy = (e.clientY - startY) * 0.008;
+      const rawDx = e.clientX - startX;
+      const rawDy = e.clientY - startY;
+      movedPx += Math.hypot(rawDx, rawDy);
+      const dx = rawDx * 0.008;
+      const dy = rawDy * 0.008;
       startX = e.clientX;
       startY = e.clientY;
 
@@ -281,6 +305,10 @@ class IronHandsController {
 
     window.addEventListener("mouseup", () => {
       if (isDragging) {
+        if (movedPx > 8) {
+          window.__cooperSuppressGlobeClick = true;
+          setTimeout(() => { window.__cooperSuppressGlobeClick = false; }, 120);
+        }
         isDragging = false;
         this.setGripState("FREE");
       }
@@ -306,7 +334,7 @@ class IronHandsController {
 
     const widget = document.createElement("div");
     widget.id = "ironhandsTelemetry";
-    widget.className = "ironhands-hud-widget";
+    widget.className = "ironhands-hud-widget hidden";
     widget.innerHTML = `
       <div class="ih-hud-head">
         <span class="ih-tag">IRONHANDS KINETIC HUD</span>
