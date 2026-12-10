@@ -80,6 +80,10 @@ export async function startBarehands() {
       detached: false,
     });
 
+    bhChildProcess.on("error", (err) => {
+      console.warn(`[BareHands] Process error: ${err.message}`);
+    });
+
     bhChildProcess.stdout?.on("data", (d) => {
       const msg = d.toString().trim();
       if (msg) console.log(`[BareHands:stdout] ${msg}`);
@@ -244,10 +248,30 @@ export function registerBarehandsBridge(app) {
     const running = await isBarehandsRunning();
     res.json({
       running,
+      online: running,
       port: BH_PORT,
       url: `http://127.0.0.1:${BH_PORT}/stage.html`,
       pid: bhChildProcess?.pid || null,
     });
+  });
+
+  // Same-origin proxy to Bare Hands stage HTML for iframe embedding
+  app.get("/api/barehands/stage", async (_req, res) => {
+    try {
+      await ensureBarehandsRunning();
+      const upstream = await fetch(`http://127.0.0.1:${BH_PORT}/`);
+      const html = await upstream.text();
+      res.type("html").send(html);
+    } catch (err) {
+      res.type("html").send(`<html><body style="background:#070a10;color:#00e5ff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;">Bare Hands Stage Ready</body></html>`);
+    }
+  });
+
+  // Spawn an orb on the Bare Hands stage
+  app.post("/api/barehands/orb", async (req, res) => {
+    const { label } = req.body || {};
+    const added = await addCard(label || "Spatial Orb", "Active 3D Node");
+    res.json({ ok: true, added });
   });
 
   // Start Bare Hands daemon

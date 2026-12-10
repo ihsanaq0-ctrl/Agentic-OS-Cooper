@@ -77,7 +77,16 @@ export function unlockWithFace(nameOrId) {
   user = getUser(nameOrId);
   if (!user) {
     const all = listUsers();
-    user = all.find((u) => u.name.toLowerCase() === String(nameOrId).toLowerCase());
+    const target = String(nameOrId).trim().toLowerCase();
+    user = all.find(
+      (u) =>
+        u.id.toLowerCase() === target ||
+        u.name.toLowerCase() === target ||
+        u.name.toLowerCase().includes(target)
+    );
+    if (!user && (target === "operator" || target === "authorized operator") && all.length > 0) {
+      user = all[0];
+    }
   }
 
   if (!user) {

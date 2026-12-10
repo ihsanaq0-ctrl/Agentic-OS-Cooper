@@ -48,8 +48,8 @@ export async function recordProjectDemo(projectName, durationSeconds = 20) {
   const draft = createDraft({
     title: `${runRes.project} Launch Demo`,
     caption,
-    media_url: recordRes.relativePath,
-    media_type: "video"
+    image_path: recordRes.relativePath,
+    platform_overrides: { media_url: recordRes.relativePath, media_type: "video" }
   });
 
   return {

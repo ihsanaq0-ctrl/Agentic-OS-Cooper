@@ -58,14 +58,21 @@ async function runJob(jobId, source, log) {
     log("success", `${newCount} new article(s), ${items.length - newCount} duplicate(s) skipped`);
     updateJob(jobId, { found_count: items.length, new_count: newCount });
 
-    if (newCount > 0 && config.openrouterApiKey) {
+    const hasAiProvider = Boolean(
+      config.geminiApiKey ||
+      config.nvidiaApiKey ||
+      config.openrouterApiKey ||
+      config.groqApiKey ||
+      config.ollamaBaseUrl
+    );
+    if (newCount > 0 && hasAiProvider) {
       try {
         await rankPendingArticles(log);
       } catch (err) {
         log("warn", "Ranking skipped", err.message);
       }
     } else if (newCount > 0) {
-      log("warn", "Skipping AI ranking — OPENROUTER_API_KEY not set");
+      log("warn", "Skipping AI ranking — no AI provider configured");
     }
 
     updateJob(jobId, { status: "completed", finished_at: new Date().toISOString() });

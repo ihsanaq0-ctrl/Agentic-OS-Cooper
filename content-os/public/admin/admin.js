@@ -113,11 +113,9 @@ class BiometricAdmin {
       listContainer.querySelectorAll(".delete-user-btn").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
           const id = e.currentTarget.getAttribute("data-id");
-          if (confirm("Revoke biometric access for this operator?")) {
-            await fetch(`/api/users/${id}`, { method: "DELETE" });
-            if (window.faceAuth) await window.faceAuth.refreshDescriptors();
-            await this.loadUsersList();
-          }
+          await fetch(`/api/users/${id}`, { method: "DELETE" });
+          if (window.faceAuth) await window.faceAuth.refreshDescriptors();
+          await this.loadUsersList();
         });
       });
     } catch (err) {
@@ -169,13 +167,13 @@ class BiometricAdmin {
     const name = nameInput?.value?.trim();
 
     if (!name) {
-      alert("Please enter the operator's name.");
+      if (statusMsg) statusMsg.innerHTML = `<span style="color:#ff4d4f;">Please enter the operator's name.</span>`;
       nameInput?.focus();
       return;
     }
 
     if (!this.enrollVideo || !this.isEnrolling) {
-      alert("Please start the webcam first.");
+      if (statusMsg) statusMsg.innerHTML = `<span style="color:#ff4d4f;">Please start the webcam first.</span>`;
       return;
     }
 
@@ -220,7 +218,7 @@ class BiometricAdmin {
   async testRecognitionLive() {
     const statusMsg = document.getElementById("enrollStatusMsg");
     if (!this.enrollVideo || !this.isEnrolling) {
-      alert("Please start the webcam first to test recognition.");
+      if (statusMsg) statusMsg.innerHTML = `<span style="color:#ff4d4f;">Please start the webcam first to test recognition.</span>`;
       return;
     }
 

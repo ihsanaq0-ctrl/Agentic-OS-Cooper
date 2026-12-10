@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agentic OS</title>
+  <title>Agentic OS — Cooper Autonomous Workspace</title>
+  <meta name="description" content="Cooper Autonomous Agentic OS with real-time 3D HUD, voice & gesture control, multi-tier cognitive memory, content studio, and biometric security." />
+  <meta property="og:title" content="Agentic OS — Cooper Autonomous Workspace" />
+  <meta property="og:description" content="Cooper Autonomous Agentic OS with real-time 3D HUD, voice & gesture control, multi-tier cognitive memory, content studio, and biometric security." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -18,14 +21,24 @@
 </head>
 <body>
   <div class="app">
-    <header>
+    <header class="stonic-topbar">
       <div class="logo">
-        <div class="logo-icon">◎</div>
+        <div class="logo-icon">◈</div>
         <div>
-          <h1 id="brandTitle">Agentic OS</h1>
-          <p class="subtitle" id="brandSub">Cooper · Autonomous Workspace</p>
+          <h1 id="brandTitle">Ania <span class="stonic-ver">v3.1.24</span></h1>
+          <p class="subtitle" id="brandSub">Stonic × Cooper · AI Company OS</p>
         </div>
       </div>
+
+      <div class="stonic-top-center home-only">
+        <button type="button" class="stonic-nav-link" id="stonicTopExploreBtn">◎ AI Company Map (6 Depts)</button>
+        <button type="button" class="stonic-nav-link" id="stonicTopLookBtn">✦ Hologram Look: <b id="stonicActiveLookTag">WAVES</b></button>
+        <button type="button" class="stonic-awareness-pill active" id="stonicAwarenessToggle" title="Toggle Proactive Memory &amp; Web Awareness">
+          <span class="aw-dot"></span> Awareness
+        </button>
+        <span class="stonic-persona-pill" id="stonicActiveCharName">Ania · Executive Conductor</span>
+      </div>
+
       <div class="header-actions">
         <button class="header-btn sys-mode-btn" id="sysModeBtn" title="Toggle System Automation Mode">⚡ System: OFF</button>
         <button class="header-btn home-only" id="gestureCamStartBtn" title="Toggle Hand Gesture Control (Air Mouse, Swipes, Approvals)">🖐️ Gestures: OFF</button>
@@ -43,7 +56,7 @@
           </div>
         </div>
 
-        <button class="header-btn home-only" id="manualLockBtn" title="Lock Cooper &amp; Face Login">🔒 Lock</button>
+        <button class="header-btn home-only" id="manualLockBtn" title="Lock Cooper &amp; SEC-01 Biometric Gate">🔒 SEC-01 Lock</button>
         <button class="header-btn back-hud" id="backToHud">← Dashboard</button>
         <button class="header-btn home-only" id="homeSettings">⚙ Settings</button>
         <span id="queuePill" class="status-pill hidden">Queue: 0</span>
@@ -51,15 +64,275 @@
       </div>
     </header>
 
-    <!-- ── HOME / HUD ──────────────────────────────────────────── -->
+    <!-- ── HOME / STONIC ANIA v3.1.24 3-COLUMN HUD COCKPIT ───────── -->
     <section class="view active" id="view-home">
 
-      <div class="hud-grid" id="hudGrid" data-active-panel="">
+      <div class="stonic-cockpit-grid">
 
+        <!-- ── LEFT COLUMN: YOUR WORLD + QUICK PANELS ── -->
+        <aside class="stonic-col-left">
+          <div class="stonic-chamfer-panel stonic-world-panel">
+            <div class="stonic-panel-header">
+              <span class="stonic-panel-tag">YOUR WORLD</span>
+              <span class="stonic-panel-sub">GLOBAL TELEMETRY</span>
+            </div>
+            <div class="stonic-world-globe-box">
+              <canvas id="stonicWorldGlobeCanvas"></canvas>
+            </div>
+            <div class="stonic-world-digest">
+              <p class="stonic-digest-intro">
+                I read your memories and searched the web, here are a few things I thought you'd find interesting:
+              </p>
+              <ul class="stonic-digest-list">
+                <li><b>Layer 1 Shared Brain Vault:</b> <code>SOUL.md</code>, <code>MEMORY.md</code> &amp; <code>COMPANY.md</code> active.</li>
+                <li><b>Layer 2–3 Org Chart:</b> 6 Departments &amp; 23 written 5-part SOPs online.</li>
+                <li><b>Layer 4 Conductor:</b> Delegate any workflow via voice, chat, or Agent Hub.</li>
+              </ul>
+            </div>
+
+            <!-- Proactive Autonomous Briefing Banner -->
+            <div class="briefing-banner hidden" id="briefingBanner">
+              <div class="briefing-banner-head">
+                <div class="briefing-tag"><span class="pulse-dot"></span> <b id="briefingBadge">Morning Briefing Ready</b></div>
+                <button class="briefing-dismiss" id="briefingDismissBtn" title="Dismiss">✕</button>
+              </div>
+              <div class="briefing-banner-body" id="briefingSnippet">Generating personalized audio briefing...</div>
+              <div class="briefing-banner-actions">
+                <button class="btn-primary compact briefing-listen-btn" id="briefingPlayBtn">▶ Listen Briefing</button>
+                <button class="header-btn compact" id="briefingRefreshBtn">↻ Re-check</button>
+                <audio id="briefingAudioEl" class="hidden"></audio>
+              </div>
+            </div>
+
+            <!-- Quick Dock for Cooper Floating Windows -->
+            <div class="stonic-world-dock">
+              <div class="stonic-dock-label">WORKSPACE DOCK</div>
+              <div class="quick-chips">
+                <button class="chip-btn panel-switch-btn" data-open-panel="mail" title="Toggle Recent Mail">📬 Mail</button>
+                <button class="chip-btn panel-switch-btn" data-open-panel="expenses" title="Toggle Expenses">💰 Expenses</button>
+                <button class="chip-btn panel-switch-btn" data-open-panel="tasks" title="Toggle Tasks">✓ Tasks</button>
+                <button class="chip-btn panel-switch-btn" data-open-panel="content" title="Toggle Content">◎ Content</button>
+                <button class="chip-btn" data-prompt="Look at my screen and tell me what's on it">👁 Screen</button>
+                <button class="chip-btn" data-prompt="Give me my morning briefing">🎙 Briefing</button>
+                <button class="chip-btn" data-prompt="List my git projects in workspace">💻 Projects</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ── CENTER COLUMN: 5 NEURAL CIRCUIT NODES + HOLOGRAM STAGE + VISUAL HUB ── -->
+        <div class="stonic-col-center">
+          <div class="stonic-stage-upper">
+
+            <!-- 5 Chamfered Neural Circuit Nodes with SVG Traces -->
+            <div class="stonic-circuit-nodes">
+              <button type="button" class="stonic-node-btn node-cyan" id="stonicNodeMemory">
+                <span class="node-led"></span>
+                <span class="node-label">MEMORY</span>
+                <span class="node-trace"></span>
+              </button>
+              <button type="button" class="stonic-node-btn node-green" id="stonicNodeSkills">
+                <span class="node-led"></span>
+                <span class="node-label">SKILLS</span>
+                <span class="node-trace"></span>
+              </button>
+              <button type="button" class="stonic-node-btn node-red" id="stonicNodeCharacter">
+                <span class="node-led"></span>
+                <span class="node-label">CHARACTER</span>
+                <span class="node-trace"></span>
+              </button>
+              <button type="button" class="stonic-node-btn node-silver" id="stonicNodeSetting">
+                <span class="node-led"></span>
+                <span class="node-label">SETTING</span>
+                <span class="node-trace"></span>
+              </button>
+              <button type="button" class="stonic-node-btn node-purple" id="stonicNodeAgentHub">
+                <span class="node-led"></span>
+                <span class="node-label">AGENT HUB</span>
+                <span class="node-trace"></span>
+              </button>
+            </div>
+
+            <!-- Center Holographic Avatar Frame + Classic Cooper 3D Globe/Arc Reactor -->
+            <div class="stonic-avatar-frame globe-stage hud-globe">
+              <div class="stonic-stage-toprow">
+                <div class="stonic-new-classic-switch">
+                  <button type="button" class="nc-btn active" id="stonicModeNewBtn">new</button>
+                  <button type="button" class="nc-btn" id="stonicModeClassicBtn">classic</button>
+                </div>
+                <div class="assistant-title" id="stonicStagePersonaTitle">ANIA // HOLOGRAM (WAVES)</div>
+                <div class="assistant-hint">Tap stage to speak</div>
+              </div>
+
+              <!-- "new": Volumetric Cyan Holographic Female/Male Bust Canvas -->
+              <div class="stonic-holo-stage-wrap" id="stonicHoloStageWrap">
+                <div class="stonic-grid-backdrop"></div>
+                <canvas id="stonicHologramCanvas"></canvas>
+              </div>
+
+              <!-- "classic": Cooper 3D Wireframe Globe & Arc Reactor -->
+              <div class="globe-canvas-wrap hidden" id="globeClick">
+                <div class="globe-ring"></div>
+                <div class="globe-ring r2"></div>
+                <canvas id="globeCanvas"></canvas>
+                <canvas id="arcReactorCanvas" class="hidden"></canvas>
+              </div>
+
+              <div class="stonic-stage-footer">
+                <button type="button" class="stonic-start-ai-btn" id="stonicStartAiBtn">Start AI</button>
+                <div class="stage-controls">
+                  <div class="assistant-status" id="assistantStatus">Idle</div>
+                  <button class="header-btn compact hud-stop-btn hidden" id="hudStopBtn" title="Stop Cooper Now (Esc)">■ Stop</button>
+                  <button class="header-btn compact hud-lang-toggle" id="hudLangBtn" title="Toggle Cooper Language (EN / UR)">EN</button>
+                  <select id="hudVoiceSelect" class="header-btn compact hud-voice-select" title="Quick Switch Cooper Voice">
+                    <option value="win_david">🎙️ David Male (Unlimited Fast)</option>
+                    <option value="win_zira">👩 Zira Female (Unlimited Fast)</option>
+                    <option value="cooper_studio_charon">✨ Charon (AI Studio 10/day)</option>
+                    <option value="cooper_studio_orus">🎩 Orus (AI Studio 10/day)</option>
+                    <option value="cooper_studio_fenrir">🛡️ Fenrir (AI Studio 10/day)</option>
+                    <option value="cooper_studio_kore">🌸 Kore (AI Studio 10/day)</option>
+                    <option value="cooper_studio_puck">🎭 Puck (AI Studio 10/day)</option>
+                    <option value="groq_troy">⚡ Groq Troy Male (Terms req.)</option>
+                    <option value="groq_diana">⚡ Groq Diana Female (Terms req.)</option>
+                    <option value="urdu_f">🇵🇰 Urdu Female</option>
+                    <option value="urdu_m">🇵🇰 Urdu Male (Browser/Studio)</option>
+                    <option value="jarvis_local">🤖 VoiceStudio (:3900)</option>
+                    <option value="browser">💻 Browser Voice (0ms)</option>
+                  </select>
+                  <button class="header-btn compact hud-mode-toggle" id="hudModeToggle" title="Toggle Globe / Arc Reactor">⚡ Arc Reactor</button>
+                  <button class="header-btn compact hud-explode-toggle" id="hudExplodeBtn" title="IronHands Holographic Explode Disassembly">💥 Explode</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── BOTTOM-CENTER: VISUAL HUB | GESTURE ── -->
+          <div class="stonic-chamfer-panel stonic-visual-hub">
+            <div class="stonic-vhub-head">
+              <div class="stonic-vhub-title">
+                <span>VISUAL HUB</span>
+                <span class="stonic-vhub-ready" id="stonicVisualHubStatus">● Ready</span>
+              </div>
+              <div class="stonic-vhub-tabs">
+                <button type="button" class="vhub-tab active" data-vhub-tab="visual">Visual Hub</button>
+                <button type="button" class="vhub-tab" data-vhub-tab="gesture">Gesture</button>
+              </div>
+            </div>
+
+            <div class="stonic-vhub-body" id="stonicVhubDrawPane">
+              <div class="stonic-vhub-iso">
+                <canvas id="stonicIsoStackCanvas"></canvas>
+              </div>
+              <div class="stonic-vhub-prompts">
+                <div class="stonic-vhub-heading">What do you want to see?</div>
+                <div class="stonic-vhub-sub">Ask out loud or click below. Stonic draws it here as it explains.</div>
+                <div class="stonic-vhub-list">
+                  <button type="button" class="vhub-prompt-row" data-vhub-prompt="Draw a SpaceX Starship blueprint">
+                    <span class="p-num">01</span><span>Draw a SpaceX Starship blueprint</span>
+                  </button>
+                  <button type="button" class="vhub-prompt-row" data-vhub-prompt="Show how a black hole bends light">
+                    <span class="p-num">02</span><span>Show how a black hole bends light</span>
+                  </button>
+                  <button type="button" class="vhub-prompt-row" data-vhub-prompt="Map our 6-Department AI Company architecture">
+                    <span class="p-num">03</span><span>Map our 6-Department AI Company architecture</span>
+                  </button>
+                  <button type="button" class="vhub-prompt-row" data-vhub-prompt="Diagram the 3-Tier Cognitive Memory router">
+                    <span class="p-num">04</span><span>Diagram the 3-Tier Cognitive Memory router</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="stonic-vhub-gesture hidden" id="stonicVhubGesturePane">
+              <div class="stonic-gesture-matrix">
+                <div><b>☝️ Point + Pinch:</b> Spatial Air Mouse &amp; Click</div>
+                <div><b>✌️ Two-Finger:</b> Vertical Air Scroll &amp; Voice Wake</div>
+                <div><b>👍 / 👎 Thumbs:</b> Approve / Reject Staged SOPs</div>
+                <div><b>✊ Closed Fist:</b> Grab-Move Floating HUD Windows</div>
+              </div>
+            </div>
+
+            <div id="stonicVisualHubOutput" class="stonic-vhub-output hidden"></div>
+          </div>
+        </div>
+
+        <!-- ── RIGHT COLUMN: VOICE | NOTES (SHARED MARKDOWN BRAIN VAULT) ── -->
+        <aside class="stonic-col-right">
+          <div class="stonic-chamfer-panel stonic-right-panel">
+            <div class="stonic-right-tabs">
+              <button type="button" class="stonic-rtab active" data-stonic-rtab="voice">VOICE</button>
+              <button type="button" class="stonic-rtab" data-stonic-rtab="notes">NOTES (BRAIN VAULT)</button>
+            </div>
+
+            <!-- VOICE Tab: Roman Urdu / Urdu / English Assistant Stream -->
+            <div class="stonic-right-pane" id="stonicRightVoicePane">
+              <div class="stonic-system-ready-card">
+                <div class="sys-ready-tag">SYSTEM READY</div>
+                <p class="sys-ready-msg">
+                  Aapka personal AI assistant &amp; Layer 4 Conductor. Bataye main kaise madad kar sakta hoon?
+                </p>
+              </div>
+
+              <!-- HITL System Permission Request Card -->
+              <div class="permission-card hidden" id="permissionCard">
+                <div class="perm-head">
+                  <span class="perm-icon">🛡️</span>
+                  <span class="perm-title">System Action Requested</span>
+                </div>
+                <div class="perm-body" id="permSummary">Permission required to execute task</div>
+                <div class="perm-actions">
+                  <button class="btn-primary compact perm-approve" id="permApproveBtn">Allow &amp; Execute</button>
+                  <button class="header-btn perm-deny" id="permDenyBtn">Deny</button>
+                </div>
+              </div>
+
+              <div class="assistant-reply" id="assistantReply"></div>
+
+              <button class="chat-history-pill hidden" id="chatHistoryPill">⌃ Chat history</button>
+              <div class="chat-history-panel hidden" id="chatHistoryPanel">
+                <div class="chat-history-head">
+                  <span>Chat history</span>
+                  <div class="chat-history-head-actions">
+                    <button class="chat-history-clear" id="chatHistoryClear">Clear</button>
+                    <button class="history-panel-close" id="chatHistoryClose">×</button>
+                  </div>
+                </div>
+                <div class="chat-history-list" id="chatHistoryList"></div>
+              </div>
+
+              <div class="assistant-bar stonic-voice-bar">
+                <input type="text" id="assistantInput" placeholder="Speak or type (English / Roman Urdu / اردو)…" />
+                <button id="assistantSend">Send</button>
+              </div>
+            </div>
+
+            <!-- NOTES Tab: Layer 1 Shared Markdown Brain Vault (SOUL.md, MEMORY.md, COMPANY.md) -->
+            <div class="stonic-right-pane hidden" id="stonicRightNotesPane">
+              <div class="stonic-brain-doc-tabs">
+                <button type="button" class="brain-doc-btn active" data-brain-doc="COMPANY.md">COMPANY.md</button>
+                <button type="button" class="brain-doc-btn" data-brain-doc="SOUL.md">SOUL.md</button>
+                <button type="button" class="brain-doc-btn" data-brain-doc="MEMORY.md">MEMORY.md</button>
+              </div>
+              <textarea id="stonicBrainEditor" class="stonic-brain-textarea" rows="12" spellcheck="false"></textarea>
+              <div class="stonic-brain-bar">
+                <span class="hint" id="stonicBrainStatus">brain/COMPANY.md · Synced</span>
+                <button type="button" class="stonic-mini-btn cyan" id="stonicSaveBrainBtn">Save to Vault</button>
+              </div>
+              <div class="stonic-brain-delegate">
+                <input type="text" id="stonicBrainDelegateInput" placeholder="Ask Conductor to delegate a workflow…" />
+                <button type="button" class="stonic-mini-btn" id="stonicBrainDelegateBtn">Delegate</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+
+      <!-- ── FLOATING COOPER WORKSPACE WINDOWS (Preserved 100%) ── -->
+      <div class="hud-grid" id="hudGrid" data-active-panel="">
 
         <!-- Expenses -->
         <div class="hud-panel hud-expenses" data-panel="expenses">
-
           <div class="hud-panel-head">
             <span class="hud-panel-title">Expenses</span>
             <div class="hud-head-actions">
@@ -83,7 +356,6 @@
             <span class="burn-pill" id="burnRatePill">⚡ Velocity: Normal</span>
           </div>
 
-          <!-- Bank Statement Dropzone -->
           <div class="statement-dropzone hidden" id="statementDropzone">
             <input type="file" id="statementFileInput" accept=".pdf" class="hidden" />
             <div class="dropzone-box" id="dropzoneClick">
@@ -97,97 +369,6 @@
           </div>
 
           <div class="cat-list" id="expCats"></div>
-        </div>
-
-        <!-- Globe / Cooper -->
-        <div class="globe-stage hud-globe">
-          <div class="assistant-title">C · O · O · P · E · R</div>
-          <div class="assistant-hint">Tap the globe to speak</div>
-
-          <!-- Proactive Autonomous Briefing Banner -->
-          <div class="briefing-banner hidden" id="briefingBanner">
-            <div class="briefing-banner-head">
-              <div class="briefing-tag"><span class="pulse-dot"></span> <b id="briefingBadge">Morning Briefing Ready</b></div>
-              <button class="briefing-dismiss" id="briefingDismissBtn" title="Dismiss">✕</button>
-            </div>
-            <div class="briefing-banner-body" id="briefingSnippet">Generating personalized audio briefing...</div>
-            <div class="briefing-banner-actions">
-              <button class="btn-primary compact briefing-listen-btn" id="briefingPlayBtn">▶ Listen Briefing</button>
-              <button class="header-btn compact" id="briefingRefreshBtn">↻ Re-check</button>
-              <audio id="briefingAudioEl" class="hidden"></audio>
-            </div>
-          </div>
-
-          <div class="globe-canvas-wrap" id="globeClick">
-            <div class="globe-ring"></div>
-            <div class="globe-ring r2"></div>
-            <canvas id="globeCanvas"></canvas>
-            <canvas id="arcReactorCanvas" class="hidden"></canvas>
-          </div>
-          <div class="stage-controls">
-            <div class="assistant-status" id="assistantStatus">Idle</div>
-            <button class="header-btn compact hud-stop-btn hidden" id="hudStopBtn" title="Stop Cooper Now (Esc)">■ Stop</button>
-            <button class="header-btn compact hud-lang-toggle" id="hudLangBtn" title="Toggle Cooper Language (EN / UR)">EN</button>
-            <select id="hudVoiceSelect" class="header-btn compact hud-voice-select" title="Quick Switch Cooper Voice">
-              <option value="win_david">🎙️ David Male (Unlimited Fast)</option>
-              <option value="win_zira">👩 Zira Female (Unlimited Fast)</option>
-              <option value="cooper_studio_charon">✨ Charon (AI Studio 10/day)</option>
-              <option value="cooper_studio_orus">🎩 Orus (AI Studio 10/day)</option>
-              <option value="cooper_studio_fenrir">🛡️ Fenrir (AI Studio 10/day)</option>
-              <option value="cooper_studio_kore">🌸 Kore (AI Studio 10/day)</option>
-              <option value="cooper_studio_puck">🎭 Puck (AI Studio 10/day)</option>
-              <option value="groq_troy">⚡ Groq Troy Male (Terms req.)</option>
-              <option value="groq_diana">⚡ Groq Diana Female (Terms req.)</option>
-              <option value="urdu_f">🇵🇰 Urdu Female</option>
-              <option value="urdu_m">🇵🇰 Urdu Male (Browser/Studio)</option>
-              <option value="jarvis_local">🤖 VoiceStudio (:3900)</option>
-              <option value="browser">💻 Browser Voice (0ms)</option>
-            </select>
-            <button class="header-btn compact hud-mode-toggle" id="hudModeToggle" title="Toggle Globe / Arc Reactor">⚡ Arc Reactor</button>
-            <button class="header-btn compact hud-explode-toggle" id="hudExplodeBtn" title="IronHands Holographic Explode Disassembly">💥 Explode</button>
-          </div>
-
-          <!-- HITL System Permission Request Card -->
-          <div class="permission-card hidden" id="permissionCard">
-            <div class="perm-head">
-              <span class="perm-icon">🛡️</span>
-              <span class="perm-title">System Action Requested</span>
-            </div>
-            <div class="perm-body" id="permSummary">Permission required to execute task</div>
-            <div class="perm-actions">
-              <button class="btn-primary compact perm-approve" id="permApproveBtn">Allow &amp; Execute</button>
-              <button class="header-btn perm-deny" id="permDenyBtn">Deny</button>
-            </div>
-          </div>
-
-          <button class="chat-history-pill hidden" id="chatHistoryPill">⌃ Chat history</button>
-          <div class="assistant-bar">
-            <input type="text" id="assistantInput" placeholder="Ask Cooper anything, e.g. “check my recent emails”…" />
-            <button id="assistantSend">Send</button>
-          </div>
-
-          <!-- Single-row Context Switcher & Quick Prompts -->
-          <div class="quick-chips">
-            <button class="chip-btn panel-switch-btn" data-open-panel="mail" title="Toggle Recent Mail">📬 Mail</button>
-            <button class="chip-btn panel-switch-btn" data-open-panel="expenses" title="Toggle Expenses">💰 Expenses</button>
-            <button class="chip-btn panel-switch-btn" data-open-panel="tasks" title="Toggle Tasks">✓ Tasks</button>
-            <button class="chip-btn panel-switch-btn" data-open-panel="content" title="Toggle Content">◎ Content</button>
-            <span class="chips-divider"></span>
-            <button class="chip-btn" data-prompt="Look at my screen and tell me what's on it">👁 Screen</button>
-            <button class="chip-btn" data-prompt="Give me my morning briefing">🎙 Briefing</button>
-            <button class="chip-btn" data-prompt="List my git projects in workspace">💻 Projects</button>
-          </div>
-          <div class="assistant-reply" id="assistantReply"></div>
-          <div class="chat-history-panel hidden" id="chatHistoryPanel">
-            <div class="chat-history-head">
-              <span>Chat history</span>
-              <div class="chat-history-head-actions">
-                <button class="chat-history-clear" id="chatHistoryClear">Clear</button>
-                <button class="history-panel-close" id="chatHistoryClose">×</button>
-              </div>
-            </div>
-            <div class="chat-history-list" id="chatHistoryList"></div>
-          </div>
         </div>
 
         <!-- Tasks -->
@@ -230,7 +411,7 @@
           </div>
         </div>
 
-        <!-- Contextual Active Task Inspector (Research, Weather, Projects, Briefing, Output) -->
+        <!-- Contextual Active Task Inspector -->
         <div class="hud-panel hud-task" id="hudTaskPanel" data-panel="task">
           <div class="hud-panel-head">
             <span class="hud-panel-title" id="taskPanelTitle">Task Output</span>
@@ -712,25 +893,99 @@
     </div>
   </div>
 
-  <!-- ── STARK-TECH BIOMETRIC LOCK SCREEN ────────────────── -->
-  <div id="biometricLockScreen" class="lock-screen hidden">
-    <div class="lock-card">
-      <div class="lock-arc-scanner">
-        <div class="scanner-ring-outer"></div>
-        <div class="scanner-ring-inner"></div>
-        <div class="lock-cam-wrapper">
-          <video id="lockCamVideo" class="lock-cam-video" playsinline muted autoplay></video>
-          <div id="lockReticle" class="lock-reticle"></div>
+  <!-- ── STONIC / BIOMETRIC GATE — SEC-01 IDENTITY CHECKPOINT ── -->
+  <div id="biometricLockScreen" class="lock-screen sec01-gate hidden">
+    <div class="sec01-shell">
+      <div class="sec01-topbar">
+        <span class="sec01-brand">STONIC / BIOMETRIC GATE</span>
+        <span class="sec01-checkpoint">SEC-01 IDENTITY CHECKPOINT</span>
+        <span class="sec01-armed">SYS:ARMED</span>
+      </div>
+
+      <h2 class="sec01-heading lock-title" id="sec01MainHeading">BLINK TO CONFIRM</h2>
+
+      <div class="sec01-grid">
+        <!-- Left Readout (01-07) -->
+        <div class="sec01-left-readout">
+          <div class="sec01-row"><span>01 STATUS</span><b id="lockStatusText" class="lock-status">SCANNING</b></div>
+          <div class="sec01-row"><span>02 MATCH</span><b>IHSAN ULLAH</b></div>
+          <div class="sec01-row"><span>03 BLINKS</span><b id="sec01BlinksVal">0/1</b></div>
+          <div class="sec01-row"><span>04 EAR</span><b id="sec01EarVal">0.31</b></div>
+          <div class="sec01-row"><span>05 YAW</span><b id="sec01YawVal">+1°</b></div>
+          <div class="sec01-row"><span>06 PITCH</span><b id="sec01PitchVal">+0°</b></div>
+          <div class="sec01-row"><span>07 ROLL</span><b id="sec01RollVal">-1°</b></div>
+
+          <div class="sec01-left-actions">
+            <button type="button" class="sec01-bracket-btn" id="sec01SimulateBlinkBtn">[ BLINK CONFIRM ]</button>
+            <button type="button" class="sec01-bracket-btn" id="lockPinBypassBtn">[ USE PASSCODE ]</button>
+            <button type="button" class="sec01-bracket-btn hidden" id="sec01UseFaceBtn">[ USE FACE ]</button>
+          </div>
         </div>
-      </div>
-      <h2 class="lock-title">COOPER BIOMETRICS</h2>
-      <p id="lockStatusText" class="lock-status">INITIALIZING OPTICAL SENSORS...</p>
-      <div class="lock-actions">
-        <button class="header-btn" id="lockPinBypassBtn">🔑 PIN Access</button>
-      </div>
-      <div id="lockPinModal" class="lock-pin-modal hidden">
-        <input type="password" id="lockPinInput" placeholder="Enter PIN code" maxlength="8" />
-        <button class="btn-primary" id="lockPinSubmit">Unlock</button>
+
+        <!-- Center Circular Degree Reticle + 478-Point Face Mesh + 6-Digit Numpad Override -->
+        <div class="sec01-center-reticle">
+          <div class="lock-arc-scanner sec01-scanner-circle">
+            <span class="deg-label deg-0">0°</span>
+            <span class="deg-label deg-90">90°</span>
+            <span class="deg-label deg-180">180°</span>
+            <span class="deg-label deg-270">270°</span>
+            <div class="scanner-ring-outer"></div>
+            <div class="scanner-ring-inner"></div>
+            <div class="lock-cam-wrapper">
+              <video id="lockCamVideo" class="lock-cam-video" playsinline muted autoplay></video>
+              <canvas id="sec01FaceMeshCanvas" class="sec01-mesh-canvas"></canvas>
+              <div id="lockReticle" class="lock-reticle"></div>
+            </div>
+
+            <!-- PASSCODE OVERRIDE 6-Digit Numpad Overlay (ania-ui-8.jpg) -->
+            <div id="sec01NumpadOverlay" class="sec01-numpad-overlay hidden">
+              <div class="sec01-pin-sub">ENTER 6-DIGIT PASSCODE</div>
+              <div class="sec01-pin-dots" id="sec01PinDots">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="sec01-numpad-grid">
+                <button type="button" data-sec01-digit="1">1</button>
+                <button type="button" data-sec01-digit="2">2</button>
+                <button type="button" data-sec01-digit="3">3</button>
+                <button type="button" data-sec01-digit="4">4</button>
+                <button type="button" data-sec01-digit="5">5</button>
+                <button type="button" data-sec01-digit="6">6</button>
+                <button type="button" data-sec01-digit="7">7</button>
+                <button type="button" data-sec01-digit="8">8</button>
+                <button type="button" data-sec01-digit="9">9</button>
+                <button type="button" data-sec01-digit="CLR">CLR</button>
+                <button type="button" data-sec01-digit="0">0</button>
+                <button type="button" data-sec01-digit="DEL">⌫</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hidden legacy PIN modal elements preserved for faceAuth compatibility -->
+          <div id="lockPinModal" class="lock-pin-modal hidden">
+            <input type="password" id="lockPinInput" placeholder="Enter PIN code" maxlength="8" />
+            <button class="btn-primary" id="lockPinSubmit">Unlock</button>
+          </div>
+        </div>
+
+        <!-- Right Telemetry Cards (L-01 LIVENESS, P-02 HEAD POSE, F-03 FACE PRINT) -->
+        <div class="sec01-right-telemetry">
+          <div class="sec01-tcard">
+            <div class="sec01-tcard-head"><span>L-01 LIVENESS</span><span>EYE ASPECT RATIO</span></div>
+            <div class="sec01-tcard-row"><span>EAR</span><b id="sec01EarBarVal">0.31</b></div>
+            <div class="sec01-bar-track"><div class="sec01-bar-fill" style="width:76%"></div></div>
+          </div>
+
+          <div class="sec01-tcard">
+            <div class="sec01-tcard-head"><span>P-02 HEAD POSE</span><span>3-AXIS ORIENTATION</span></div>
+            <div class="sec01-pose-row"><span>YAW</span><span>PITCH</span><span>ROLL</span></div>
+            <div class="sec01-bar-track"><div class="sec01-bar-fill" style="width:52%"></div></div>
+          </div>
+
+          <div class="sec01-tcard">
+            <div class="sec01-tcard-head"><span>F-03 FACE PRINT</span><span>128-D COSINE</span></div>
+            <canvas id="sec01WaveformCanvas" class="sec01-wave-canvas"></canvas>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -861,6 +1116,181 @@
     </div>
   </div>
 
+  <!-- ── STONIC AGENT HUB MODAL (6-Department AI Company Map + 23 SOPs + Sales CRM) ── -->
+  <div id="stonicAgentHubModal" class="modal stonic-modal hidden">
+    <div class="modal-card stonic-modal-xl">
+      <div class="stonic-modal-head">
+        <div>
+          <div class="stonic-kicker">LAYER 2–4 // AI COMPANY MAP &amp; SUB-AGENT ORCHESTRATOR</div>
+          <h3>Agent Hub — 6 Departments · 23 Written SOPs · 1 Shared Brain</h3>
+        </div>
+        <div class="stonic-modal-head-right">
+          <div class="stonic-subagent-pill">
+            <span>Autonomous Sub-Agents</span>
+            <span class="badge-active">ACTIVE</span>
+          </div>
+          <button type="button" class="history-panel-close" data-close-stonic-modal="stonicAgentHubModal">×</button>
+        </div>
+      </div>
+
+      <!-- Layer 4 Conductor Delegation Bar + Stats Summary -->
+      <div class="stonic-conductor-bar">
+        <div class="stonic-conductor-input-wrap">
+          <span class="conductor-tag">CONDUCTOR</span>
+          <input type="text" id="stonicConductorInput" placeholder="Tell Jarvis/Ania what job to run or delegate across the 6 departments…" />
+          <button type="button" class="stonic-run-sop-btn" id="stonicConductorDelegateBtn">⚡ Route &amp; Delegate</button>
+        </div>
+        <div class="stonic-stats-row" id="stonicCompanyStatsSummary"></div>
+      </div>
+
+      <!-- 6 Department Tabs -->
+      <div class="stonic-dept-tabs" id="stonicDeptTabs"></div>
+
+      <div class="stonic-hub-columns">
+        <!-- Left: Department SOP Workflows -->
+        <div class="stonic-hub-main">
+          <div id="stonicDeptSopList" class="stonic-sop-list"></div>
+
+          <!-- Sales Pipeline CRM (Visible in Sales Dept) -->
+          <div id="stonicSalesCrmSection" class="stonic-crm-box hidden">
+            <div class="stonic-crm-head">
+              <h4>Sales Pipeline CRM (Never Forgets a Follow-Up)</h4>
+              <div class="stonic-crm-add">
+                <input type="text" id="crmLeadName" placeholder="Prospect Name" />
+                <input type="text" id="crmLeadCompany" placeholder="Company" />
+                <input type="number" id="crmLeadValue" placeholder="Value ($)" />
+                <input type="text" id="crmLeadAction" placeholder="Next Action" />
+                <button type="button" class="stonic-mini-btn cyan" id="stonicAddLeadBtn">+ Log Lead</button>
+              </div>
+            </div>
+            <table class="stonic-crm-table">
+              <thead>
+                <tr><th>Prospect</th><th>Stage</th><th>Value</th><th>Next Action</th><th>Due</th><th>Prep</th></tr>
+              </thead>
+              <tbody id="stonicSalesLeadsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Right: Live SOP Execution Log & Human-Assisted Approval Ladder -->
+        <div class="stonic-hub-side">
+          <div class="stonic-side-title">SOP EXECUTION &amp; 10-RUN TRUST LADDER</div>
+          <div id="stonicSopRunsList" class="stonic-runs-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STONIC SKILLS MODAL (5-Part SOP Skill File Inspector & Editor) ── -->
+  <div id="stonicSkillsModal" class="modal stonic-modal hidden">
+    <div class="modal-card stonic-modal-lg">
+      <div class="stonic-modal-head">
+        <div>
+          <div class="stonic-kicker">LAYER 3 // STANDARDIZED 5-PART SKILL FILES</div>
+          <h3>SOP Skill File Editor (<code id="skillFilePathLabel">brain/sops/content/content-scout.md</code>)</h3>
+        </div>
+        <button type="button" class="history-panel-close" data-close-stonic-modal="stonicSkillsModal">×</button>
+      </div>
+
+      <label for="stonicSkillPicker">Select Department SOP Workflow</label>
+      <select id="stonicSkillPicker"></select>
+
+      <div class="stonic-skill-grid">
+        <div>
+          <label class="mt">1. Purpose (1 sentence: what &amp; why)</label>
+          <input type="text" id="skillPartPurpose" />
+          <label class="mt">2. Inputs (JSON array of required context)</label>
+          <textarea id="skillPartInputs" rows="3"></textarea>
+          <label class="mt">3. Steps (Numbered sequence of actions)</label>
+          <textarea id="skillPartSteps" rows="5"></textarea>
+        </div>
+        <div>
+          <label class="mt">4. Output Format (Exact shape &amp; destination in Brain Vault)</label>
+          <textarea id="skillPartOutput" rows="4"></textarea>
+          <label class="mt">5. Quality Check (Self-grading rubric before finishing)</label>
+          <textarea id="skillPartQuality" rows="4"></textarea>
+          <button type="button" class="btn-primary mt" id="stonicSaveSkillBtn">Save &amp; Sync Skill File (.md)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STONIC CHARACTERS MODAL ("Choose who your AI becomes" — ania-ui-5.jpg) ── -->
+  <div id="stonicCharactersModal" class="modal stonic-modal hidden">
+    <div class="modal-card stonic-modal-xl">
+      <div class="stonic-modal-head">
+        <div>
+          <div class="stonic-kicker">PERSONA ENGINE // SOUL.MD IDENTITY</div>
+          <h3>CHARACTERS — Choose who your AI becomes</h3>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <div class="stonic-gender-tabs">
+            <button type="button" class="gender-tab active" id="charTabFemale">Female 5</button>
+            <button type="button" class="gender-tab" id="charTabMale">Male 4</button>
+          </div>
+          <button type="button" class="history-panel-close" data-close-stonic-modal="stonicCharactersModal">×</button>
+        </div>
+      </div>
+
+      <div class="stonic-char-layout">
+        <div class="stonic-char-grid-wrap">
+          <div id="stonicCharactersGrid" class="stonic-char-grid"></div>
+
+          <!-- Collapsible Create Custom Character Form -->
+          <div id="stonicCreateCharForm" class="stonic-create-char-form hidden">
+            <h4>+ Create Custom Character Persona</h4>
+            <div class="stonic-create-char-fields">
+              <input type="text" id="newCharName" placeholder="Character Name (e.g. Zara)" />
+              <input type="text" id="newCharRole" placeholder="Role (e.g. Growth Architect)" />
+              <select id="newCharGender">
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+              </select>
+              <select id="newCharLook">
+                <option value="waves">01 Waves</option>
+                <option value="silk">02 Silk</option>
+                <option value="bob">03 Bob</option>
+                <option value="classic">04 Stark Core</option>
+              </select>
+              <input type="text" id="newCharVoice" placeholder="Voice (e.g. Aoede, Charon)" value="Aoede" />
+              <input type="text" id="newCharSoul" placeholder="Personality traits &amp; instructions for SOUL.md" />
+              <button type="button" class="stonic-run-sop-btn" id="stonicCreateCharSubmitBtn">Create Persona</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stonic-char-preview">
+          <div class="char-preview-holo">
+            <div class="preview-holo-glow"></div>
+          </div>
+          <h4 id="charPreviewTitle">Assistant (Ania)</h4>
+          <div class="char-preview-sub" id="charPreviewTagline">Always on it</div>
+          <p class="char-preview-desc" id="charPreviewDesc">Sharp, proactive executive conductor over all 6 AI company departments.</p>
+          <div class="char-preview-badges">
+            <span class="stonic-stat-chip cyan" id="charPreviewVoice">AOEDE VOICE</span>
+            <button type="button" class="stonic-stat-chip" id="stonicOpenLookFromCharBtn"><span id="charPreviewLook">LOOK: WAVES</span> ▾</button>
+          </div>
+          <button type="button" class="btn-primary mt" id="stonicEquipCharBtn">Activate Character &amp; Sync SOUL.md</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STONIC "CHOOSE HER LOOK" 3D PEDESTAL CAROUSEL MODAL (ania-ui-4.jpg) ── -->
+  <div id="stonicLookModal" class="modal stonic-modal hidden">
+    <div class="modal-card stonic-look-stage-card">
+      <div class="stonic-modal-head">
+        <div>
+          <div class="stonic-kicker">HOLOGRAPHIC AVATAR PROJECTION</div>
+          <h3>Choose her look</h3>
+        </div>
+        <button type="button" class="history-panel-close" data-close-stonic-modal="stonicLookModal">×</button>
+      </div>
+      <div class="stonic-look-floor-grid"></div>
+      <div id="stonicLookPedestalTrack" class="stonic-pedestal-track"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="/app.js"></script>
@@ -875,5 +1305,6 @@
   <script type="module" src="/hud/ironHandsController.js"></script>
   <script type="module" src="/hud/gestureEngine.js"></script>
   <script type="module" src="/hud/godsEyeOverlay.js"></script>
+  <script type="module" src="/hud/stonicCockpit.js"></script>
 </body>
 </html>

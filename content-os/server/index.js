@@ -17,7 +17,21 @@ import {
   insertTransaction, listTransactions, sumByCategory, revenueVsExpense,
   insertArticle,
   createUser, listUsers, getUser, deleteUser, updateUserLogin, getUserCount, getAllFaceDescriptors,
+  listCompanySops, getCompanySop, listSopRuns,
+  createSalesLead, listSalesLeads, updateSalesLead, deleteSalesLead,
+  listCharacterPresets, getActiveCharacterPreset,
 } from "./db.js";
+import {
+  getCompanyOverview,
+  getBrainFiles,
+  updateBrainFile,
+  executeCompanySop,
+  approveSopRun,
+  updateSopAndSyncSkillFile,
+  delegateViaConductor,
+  switchCharacterOrLook,
+  createCustomCharacter,
+} from "./ai/companyEngine.js";
 import { enqueueSourceJob, queueSize } from "./jobRunner.js";
 import { subscribeJob, subscribeGlobal, broadcastGlobal } from "./sse.js";
 import { startScheduler, computeNextRun, nextCronRun } from "./sourceScheduler.js";
@@ -35,6 +49,7 @@ import {
 } from "./publishers/github.js";
 import { discordConfigured, publishDiscordPost } from "./publishers/discord.js";
 import { twitterConfigured, publishTwitterPost } from "./publishers/twitter.js";
+import { instagramConfigured, publishInstagramPost } from "./publishers/instagram.js";
 import { generateBriefing, getOrGenerateBriefing } from "./ai/briefing.js";
 import { markBriefingPlayed, listBriefings, getLatestBriefing } from "./db.js";
 import { askAssistant, askAssistantStream } from "./ai/assistant.js";
@@ -73,6 +88,8 @@ const app = express();
 app.use(express.json({ limit: "25mb" }));
 app.use(express.static(join(ROOT_DIR, "public")));
 app.use("/storage", express.static(join(ROOT_DIR, "storage")));
+app.use("/vendor/face-api", express.static(join(ROOT_DIR, "Github Repos", "face-api.js", "dist")));
+app.use("/models/face", express.static(join(ROOT_DIR, "Github Repos", "face-api.js", "weights")));
 
 // Register Bare Hands gesture bridge
 registerBarehandsBridge(app);
@@ -272,7 +289,14 @@ app.post("/api/articles/:id/draft", asyncRoute(async (req, res) => {
   const article = getArticle(req.params.id);
   if (!article) return fail(res, 404, "Article not found");
   let caption = "";
-  if (req.body?.generate !== false && config.openrouterApiKey) {
+  const hasAiProvider = Boolean(
+    config.geminiApiKey ||
+    config.nvidiaApiKey ||
+    config.openrouterApiKey ||
+    config.groqApiKey ||
+    config.ollamaBaseUrl
+  );
+  if (req.body?.generate !== false && hasAiProvider) {
     caption = await generateCaption(article.id, req.body?.platform || "general");
   }
   const draft = createDraft({ article_id: article.id, title: article.title, caption });
@@ -502,6 +526,21 @@ app.post("/api/drafts/:id/schedule", asyncRoute(async (req, res) => {
     return fail(res, 400, "Select at least one platform/account");
   }
 
+  const isFutureSchedule = !publishNow && scheduledFor && new Date(scheduledFor).getTime() > Date.now() + 60_000;
+  if (isFutureSchedule) {
+    const scheduled = createScheduledPost({
+      draft_id: draft.id,
+      zernio_post_id: `sched-${Date.now()}`,
+      scheduled_for: scheduledFor,
+      timezone: getAllSettings().timezone,
+      platforms,
+      status: "scheduled",
+      status_detail: `Scheduled for ${scheduledFor}`,
+    });
+    updateDraft(draft.id, { status: "scheduled" });
+    return res.status(201).json({ ...scheduled, results: [] });
+  }
+
   const directResults = [];
 
   for (const p of platforms) {
@@ -531,6 +570,13 @@ app.post("/api/drafts/:id/schedule", asyncRoute(async (req, res) => {
         mediaPath: draft.image_path,
       });
       directResults.push({ platform: "twitter", id: pubRes.id, status: pubRes.status, url: pubRes.url });
+    } else if (p.platform === "instagram" && (acct?.access_token || instagramConfigured())) {
+      const pubRes = await publishInstagramPost({
+        accountId: acct?.id,
+        content: draft.caption,
+        mediaUrl: draft.image_path,
+      });
+      directResults.push({ platform: "instagram", id: pubRes.id, status: pubRes.status, url: pubRes.url });
     } else {
       return fail(res, 400, `Platform ${p.platform} requires direct configuration in .env.`);
     }
@@ -897,7 +943,8 @@ app.get("/api/users", (_req, res) => {
 });
 
 app.get("/api/users/descriptors", (_req, res) => {
-  ok(res, { descriptors: getAllFaceDescriptors() });
+  const descriptors = getAllFaceDescriptors();
+  ok(res, { descriptors, profiles: descriptors });
 });
 
 app.post("/api/users/enroll", (req, res) => {
@@ -948,6 +995,121 @@ app.post("/api/auth/lock", (_req, res) => {
 
 app.post("/api/auth/open-portal", (_req, res) => {
   ok(res, triggerOpenBiometricPortal());
+});
+
+// ── AI Company Map (6 Departments, 5-Part SOPs, Shared Brain Vault & Stonic Characters) ──
+app.get("/api/company/overview", (_req, res) => {
+  ok(res, getCompanyOverview());
+});
+
+app.get("/api/company/sops", (req, res) => {
+  ok(res, listCompanySops({ department: req.query.department || undefined }));
+});
+
+app.put("/api/company/sops/:slug", (req, res) => {
+  try {
+    const updated = updateSopAndSyncSkillFile(req.params.slug, req.body || {});
+    broadcastGlobal({ type: "company:sop_updated", sop: updated });
+    ok(res, updated);
+  } catch (err) {
+    fail(res, 404, err.message);
+  }
+});
+
+app.post("/api/company/sops/:slug/run", asyncRoute(async (req, res) => {
+  const result = await executeCompanySop(req.params.slug, {
+    input: req.body?.input || "",
+    approveNow: Boolean(req.body?.approveNow),
+  });
+  ok(res, result);
+}));
+
+app.post("/api/company/runs/:id/approve", (req, res) => {
+  try {
+    const result = approveSopRun(req.params.id);
+    ok(res, result);
+  } catch (err) {
+    fail(res, 400, err.message);
+  }
+});
+
+app.post("/api/company/delegate", asyncRoute(async (req, res) => {
+  const task = String(req.body?.task || req.body?.command || "").trim();
+  if (!task) return fail(res, 400, "Task description is required for Conductor delegation");
+  const result = await delegateViaConductor(task, { approveNow: Boolean(req.body?.approveNow) });
+  ok(res, result);
+}));
+
+app.get("/api/brain", (_req, res) => {
+  ok(res, getBrainFiles());
+});
+
+app.put("/api/brain/:doc", (req, res) => {
+  try {
+    const updated = updateBrainFile(req.params.doc, req.body?.content ?? "");
+    broadcastGlobal({ type: "brain:updated", doc: req.params.doc });
+    ok(res, updated);
+  } catch (err) {
+    fail(res, 400, err.message);
+  }
+});
+
+app.get("/api/characters", (_req, res) => {
+  ok(res, {
+    characters: listCharacterPresets(),
+    activeCharacter: getActiveCharacterPreset(),
+    activeLook: getSetting("active_hologram_look") || "waves",
+  });
+});
+
+app.post("/api/characters/switch", (req, res) => {
+  const result = switchCharacterOrLook({
+    characterId: req.body?.characterId,
+    look: req.body?.look,
+  });
+  ok(res, result);
+});
+
+app.post("/api/characters/custom", (req, res) => {
+  try {
+    const created = createCustomCharacter(req.body || {});
+    broadcastGlobal({ type: "character:created", character: created });
+    res.status(201).json(created);
+  } catch (err) {
+    fail(res, 400, err.message);
+  }
+});
+
+app.get("/api/leads", (req, res) => {
+  ok(res, listSalesLeads({ stage: req.query.stage || undefined }));
+});
+
+app.post("/api/leads", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) return fail(res, 400, "Lead name is required");
+  const lead = createSalesLead({
+    name,
+    company: req.body?.company || "",
+    stage: req.body?.stage || "lead",
+    deal_value: Number(req.body?.deal_value) || 0,
+    next_action: req.body?.next_action || "Follow up",
+    due_date: req.body?.due_date || todayISODate(),
+    notes: req.body?.notes || "",
+  });
+  broadcastGlobal({ type: "sales:lead_created", lead });
+  res.status(201).json(lead);
+});
+
+app.put("/api/leads/:id", (req, res) => {
+  const updated = updateSalesLead(req.params.id, req.body || {});
+  if (!updated) return fail(res, 404, "Lead not found");
+  broadcastGlobal({ type: "sales:lead_updated", lead: updated });
+  ok(res, updated);
+});
+
+app.delete("/api/leads/:id", (req, res) => {
+  deleteSalesLead(req.params.id);
+  ok(res, { ok: true });
 });
 
 app.get("/admin", (_req, res) => res.sendFile(join(ROOT_DIR, "public", "admin.html")));

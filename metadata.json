@@ -1,0 +1,11 @@
+{
+  "name": "Agentic OS — Cooper Autonomous Workspace",
+  "description": "Autonomous multimodal AI workspace with spatial 3D HUD, biometric face recognition, gesture control, scientific research, and multi-channel content publishing.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

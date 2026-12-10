@@ -1,5 +1,5 @@
-import { readFileSync, existsSync } from "fs";
-import { join } from "path";
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
+import { join, dirname } from "path";
 import { ROOT_DIR } from "../config.js";
 import { chat, specialistModel } from "./openrouter.js";
 
@@ -125,6 +125,39 @@ export const SPECIALIST_CATALOG = {
 };
 
 export const SPECIALIST_SLUGS = Object.keys(SPECIALIST_CATALOG);
+
+function ensureSpecialistFilesOnDisk() {
+  for (const slug of SPECIALIST_SLUGS) {
+    const entry = SPECIALIST_CATALOG[slug];
+    const filePath = join(AGENCY_REPO_DIR, entry.relPath);
+    if (!existsSync(filePath)) {
+      try {
+        mkdirSync(dirname(filePath), { recursive: true });
+        const md = [
+          "---",
+          `name: ${slug}`,
+          `title: ${entry.title}`,
+          `division: ${entry.division}`,
+          "---",
+          "",
+          `# ${entry.title} (${entry.division})`,
+          "",
+          `## Focus`,
+          entry.focus,
+          "",
+          `## Core Operating Directive`,
+          entry.fallback,
+          "",
+        ].join("\n");
+        writeFileSync(filePath, md, "utf8");
+      } catch {
+        // Ignore read-only filesystem errors
+      }
+    }
+  }
+}
+
+ensureSpecialistFilesOnDisk();
 
 const promptCache = new Map();
 

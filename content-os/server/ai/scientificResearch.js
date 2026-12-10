@@ -191,7 +191,7 @@ export async function searchScientificLiterature({ query, database = "all", limi
 
     remember(
       `Scientific Paper: ${top.title} (${top.year}) - ${top.abstract.slice(0, 300)}...`,
-      ["science", "paper"]
+      { type: "research", concepts: ["science", "paper"] }
     ).catch(() => {});
   }
 

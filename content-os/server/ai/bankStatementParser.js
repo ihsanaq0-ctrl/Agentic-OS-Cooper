@@ -90,8 +90,9 @@ Rules:
       currency: "PKR",
       type: t.type === "income" ? "income" : "expense",
       category: t.category || "General",
+      merchant: t.merchant || t.description || "Bank Statement Transaction",
       description: t.description || "Bank Statement Transaction",
-      raw_source: `Statement PDF (${t.reference || "ref"})`,
+      source: "statement",
     };
 
     try {

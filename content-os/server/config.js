@@ -30,8 +30,8 @@ loadEnv();
 export const ROOT_DIR = ROOT;
 
 export const config = {
-  // Hostinger routes traffic to process.env.PORT (often 3000). Default 3000 in prod.
-  port: Number(process.env.PORT || (process.env.NODE_ENV === "production" ? 3000 : 3950)),
+  // Default to port 3000 across dev and production unless PORT is explicitly set.
+  port: Number(process.env.PORT && process.env.PORT !== "8080" ? process.env.PORT : 3000),
   scrapeConcurrency: Number(process.env.SCRAPE_CONCURRENCY ?? 5),
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT || 3000}`,
 

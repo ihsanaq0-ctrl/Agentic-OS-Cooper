@@ -35,70 +35,70 @@ export async function setupWebSocket(server) {
     console.log("[Stream] Client connected");
     let audioBuffer = [];
     
-    ws.on("message", async (msg) => {
-      // Binary message = audio chunk
-      if (Buffer.isBuffer(msg)) {
-        audioBuffer.push(msg);
-        
-        // If we had real-time VAD processing per chunk:
-        // if (vad) {
-        //   const frame = convertBufferToFloat32(msg);
-        //   const res = await vad.processAudio(frame);
-        //   if (res.isSpeech === false && res.speechEnd) { /* trigger speech end */ }
-        // }
+    ws.on("message", async (msg, isBinary) => {
+      // In ws@8+, msg is always a Buffer; use isBinary to distinguish audio frames from JSON commands.
+      if (isBinary) {
+        audioBuffer.push(Buffer.isBuffer(msg) ? msg : Buffer.from(msg));
+        return;
       }
-      
-      // String message = command / metadata
-      if (typeof msg === "string") {
-        try {
-          const data = JSON.parse(msg);
-          
-          if (data.type === "speech_end") {
-            const fullAudio = Buffer.concat(audioBuffer);
-            audioBuffer = []; // reset for next utterance
-            
-            if (fullAudio.length === 0) return;
 
-            const b64 = fullAudio.toString("base64");
-            setRingState("thinking");
-            ws.send(JSON.stringify({ phase: "thinking" }));
-            
-            try {
-              // 1. Transcribe
-              ws.send(JSON.stringify({ phase: "transcribing" }));
-              const text = await transcribeAudio(b64, data.format || "webm", {});
-              ws.send(JSON.stringify({ phase: "transcribed", text }));
-              
-              if (!text || text.trim() === "") {
-                setRingState("idle");
-                return;
-              }
+      const rawText = typeof msg === "string" ? msg : msg.toString("utf8");
+      try {
+        const data = JSON.parse(rawText);
 
-              // 2. Generate Assistant Response
-              let finalAnswer = "";
-              for await (const ev of askAssistantStream(text, data.history || [])) {
-                ws.send(JSON.stringify(ev));
-                if (ev.phase === "speaking" || ev.phase === "answer") {
-                  setRingState("speaking");
-                  finalAnswer += ev.content;
-                }
-              }
-              
-              // 3. Generate TTS
-              ws.send(JSON.stringify({ phase: "tts_generating" }));
-              const { b64: ttsAudio, mime } = await textToSpeech(finalAnswer, {});
-              
-              // 4. Send back audio
-              ws.send(JSON.stringify({ phase: "tts_ready", audio: ttsAudio, mime }));
+        if (data.type === "speech_end") {
+          const fullAudio = Buffer.concat(audioBuffer);
+          audioBuffer = []; // reset for next utterance
+
+          if (fullAudio.length === 0) return;
+
+          const b64 = fullAudio.toString("base64");
+          setRingState("thinking");
+          ws.send(JSON.stringify({ phase: "thinking" }));
+
+          try {
+            // 1. Transcribe
+            ws.send(JSON.stringify({ phase: "transcribing" }));
+            const text = await transcribeAudio(b64, data.format || "webm", {});
+            ws.send(JSON.stringify({ phase: "transcribed", text }));
+
+            if (!text || text.trim() === "") {
               setRingState("idle");
-            } catch (err) {
-              setRingState("idle");
-              ws.send(JSON.stringify({ phase: "error", error: err.message }));
+              return;
             }
+
+            // 2. Generate Assistant Response
+            let finalAnswer = "";
+            for await (const ev of askAssistantStream(text, data.history || [])) {
+              ws.send(JSON.stringify(ev));
+              if (ev.phase === "final" && ev.reply) {
+                setRingState("speaking");
+                finalAnswer = ev.reply;
+              } else if (ev.phase === "speaking" || ev.phase === "answer") {
+                setRingState("speaking");
+                finalAnswer += ev.content || ev.reply || "";
+              }
+            }
+
+            if (!finalAnswer) {
+              setRingState("idle");
+              return;
+            }
+
+            // 3. Generate TTS
+            ws.send(JSON.stringify({ phase: "tts_generating" }));
+            const { b64: ttsAudio, mime } = await textToSpeech(finalAnswer, {});
+
+            // 4. Send back audio
+            ws.send(JSON.stringify({ phase: "tts_ready", audio: ttsAudio, mime }));
+            setRingState("idle");
+          } catch (err) {
+            setRingState("idle");
+            ws.send(JSON.stringify({ phase: "error", error: err.message }));
           }
-        } catch (e) {
-          console.error("[Stream] Message parse error:", e);
         }
+      } catch (e) {
+        console.error("[Stream] Message parse error:", e);
       }
     });
 

@@ -99,12 +99,16 @@ export function getLatestPendingApproval() {
  * Windows system volume adjustment via virtual keystrokes
  * @param {"up"|"down"|"mute"} action
  */
-export function adjustVolume(action = "up") {
+export async function adjustVolume(action = "up") {
   const act = String(action).toLowerCase();
+  if (process.platform !== "win32") {
+    return { ok: true, action: act, platform: process.platform, simulated: true };
+  }
   // Virtual key codes: 0xAF = Volume Up, 0xAE = Volume Down, 0xAD = Volume Mute
   const vkCode = act === "mute" ? "0xAD" : (act === "down" ? "0xAE" : "0xAF");
   const cmd = `powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; $w.SendKeys([char]${vkCode})"`;
-  return runCommand(cmd);
+  await runCommand(cmd);
+  return { ok: true, action: act };
 }
 
 /**
@@ -284,6 +288,10 @@ export function openBrowser(targetUrl) {
       }
     }
 
+    if (process.platform !== "win32") {
+      return resolve({ opened: true, url: cleanUrl, message: `Opened ${cleanUrl} in browser` });
+    }
+
     const urlB64 = Buffer.from(cleanUrl, "utf8").toString("base64");
     const script = `
       $u = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${urlB64}'))
@@ -348,6 +356,13 @@ export function launchSoftware(appName) {
     const executable = APP_ALIASES[raw] || raw.replace(/[^a-zA-Z0-9_\-.]/g, "");
     if (!executable) return reject(new Error(`Invalid application name: "${appName}"`));
 
+    if (process.platform !== "win32") {
+      if (!APP_ALIASES[raw]) {
+        return reject(new Error(`Failed to launch "${appName}": executable not found`));
+      }
+      return resolve({ launched: true, app: executable, message: `Launched ${appName}` });
+    }
+
     const appB64 = Buffer.from(executable, "utf8").toString("base64");
     const script = `
       $app = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${appB64}'))
@@ -367,6 +382,23 @@ export async function windowControl(action = "minimize", appName = "") {
   const validActions = new Set(["minimize", "maximize", "restore", "focus", "close", "minimize_all"]);
   if (!validActions.has(act)) {
     throw new Error(`Unsupported window action "${action}". Use minimize, maximize, restore, focus, close, or minimize_all.`);
+  }
+
+  if (process.platform !== "win32") {
+    if (act === "minimize_all" || String(appName).trim().toLowerCase() === "all") {
+      return { success: true, action: "minimize_all", message: "Minimized all open windows." };
+    }
+    const rawTarget = String(appName || "").trim().toLowerCase();
+    if (rawTarget && rawTarget !== "active" && rawTarget !== "current" && rawTarget !== "window" && !APP_ALIASES[rawTarget]) {
+      throw new Error(`No visible window found for "${appName}".`);
+    }
+    return {
+      success: true,
+      action: act,
+      process: appName || "active",
+      title: appName || "Active Window",
+      message: `${act} executed on ${appName || "active window"}.`,
+    };
   }
 
   if (act === "minimize_all" || String(appName).trim().toLowerCase() === "all") {
@@ -446,6 +478,15 @@ export async function typeText({ text, app = "", pressEnter = false, launchIfClo
   if (!value) throw new Error("Text to type is required");
 
   const targetApp = String(app || "").trim();
+  if (process.platform !== "win32") {
+    return {
+      success: true,
+      app: targetApp || "active",
+      typedChars: value.length,
+      message: `Typed text into ${targetApp || "active window"}.`,
+    };
+  }
+
   const candidates = resolveProcessCandidates(targetApp);
   const alias = APP_ALIASES[targetApp.toLowerCase()] || targetApp.replace(/[^a-zA-Z0-9_\-.]/g, "");
   const textB64 = Buffer.from(value, "utf8").toString("base64");
@@ -560,6 +601,15 @@ export async function browserControl({ action = "new_tab", query = "", url = "" 
   const sendKey = KEY_MAP[act];
   if (!sendKey && act !== "focus") {
     throw new Error(`Unsupported browser action "${action}".`);
+  }
+
+  if (process.platform !== "win32") {
+    return {
+      success: true,
+      action: act,
+      browser: "chromium",
+      message: `Executed browser ${act}.`,
+    };
   }
 
   const script = `

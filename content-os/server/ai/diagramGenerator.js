@@ -136,7 +136,7 @@ function renderArchitectureSvg(spec, theme) {
     nodesSvg += `
     <g id="node-${escapeXml(n.id || idx)}" transform="translate(${x}, ${y})">
       <rect width="${cardW}" height="${cardH}" rx="8" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${isCore ? 2 : 1}" />
-      ${isCore ? `<circle cx="${cardW - 18}" cy="18}" r="4" fill="${theme.accent}" />` : ""}
+      ${isCore ? `<circle cx="${cardW - 18}" cy="18" r="4" fill="${theme.accent}" />` : ""}
       <text x="20" y="38" fill="${theme.ink}" font-family="${theme.font}" font-size="15" font-weight="600">${escapeXml(n.label)}</text>
       <text x="20" y="60" fill="${theme.muted}" font-family="${theme.font}" font-size="12">${escapeXml(n.subtitle || "")}</text>
       ${n.tag ? `

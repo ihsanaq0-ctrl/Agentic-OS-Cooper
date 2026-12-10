@@ -484,11 +484,10 @@
         userListEl.querySelectorAll(".btn-delete").forEach(btn => {
           btn.addEventListener("click", async (e) => {
             const id = e.target.getAttribute("data-id");
-            if (confirm("Revoke biometric authorization for this operator?")) {
-              await fetch(`/api/users/${id}`, { method: "DELETE" });
-              await faceAuth.refreshDescriptors();
-              await loadUsers();
-            }
+            await fetch(`/api/users/${id}`, { method: "DELETE" });
+            await faceAuth.refreshDescriptors();
+            await loadUsers();
+            telemetryEl.innerHTML = "<span style='color:#f59e0b;'>[REVOKED]</span> Biometric authorization revoked for operator.";
           });
         });
       } catch (err) {
@@ -504,7 +503,7 @@
       const name = nameInput.value.trim();
 
       if (!name) {
-        alert("Please enter the Operator Name.");
+        telemetryEl.innerHTML = "<span style='color:#ef4444;font-weight:bold;'>[REQUIRED]</span> Please enter the Operator Name.";
         nameInput.focus();
         return;
       }

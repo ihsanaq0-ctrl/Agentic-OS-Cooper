@@ -151,8 +151,7 @@ class GodsEyeOverlay {
   }
 
   getGevUrl() {
-    const host = window.location.hostname || "127.0.0.1";
-    return `http://${host}:${this.port}`;
+    return "/api/godseye/console";
   }
 
   async reload() {
@@ -215,7 +214,9 @@ class GodsEyeOverlay {
   }
 
   popOut() {
-    window.open(this.getGevUrl(), "_blank", "width=1400,height=900,menubar=no,toolbar=no");
+    if (this.modal && this.modal.requestFullscreen) {
+      this.modal.requestFullscreen().catch(() => {});
+    }
     if (window.soundEngine) {
       window.soundEngine.play("select");
     }

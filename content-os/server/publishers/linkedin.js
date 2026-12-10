@@ -289,6 +289,7 @@ export async function publishLinkedInPost({ accountId, content, mediaPath }) {
   const errJson = await postRes.json().catch(() => ({}));
   console.warn("LinkedIn REST /posts failed, attempting UGC fallback:", errJson?.message || postRes.status);
 
+  const ugcImageUrn = !isPdf && mediaUrn ? mediaUrn : null;
   const ugcBody = {
     author: personUrn,
     lifecycleState: "PUBLISHED",
@@ -297,13 +298,13 @@ export async function publishLinkedInPost({ accountId, content, mediaPath }) {
         shareCommentary: {
           text: content,
         },
-        shareMediaCategory: imageUrn ? "IMAGE" : "NONE",
-        ...(imageUrn
+        shareMediaCategory: ugcImageUrn ? "IMAGE" : "NONE",
+        ...(ugcImageUrn
           ? {
               media: [
                 {
                   status: "READY",
-                  media: imageUrn,
+                  media: ugcImageUrn,
                   title: { text: "Image" },
                 },
               ],

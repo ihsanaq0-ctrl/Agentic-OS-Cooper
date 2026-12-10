@@ -51,12 +51,32 @@ export async function captureAndAnalyze(question = "Describe what you see on the
   // 3. Send to vision model
   const prompt = question || "Analyze this screenshot. Describe what's on screen, identify any errors, and provide helpful observations.";
 
-  // Determine the vision model and base URL
-  const baseUrl = config.groqApiKey
-    ? "https://api.groq.com/openai/v1"
-    : (config.openrouterApiKey ? "https://openrouter.ai/api/v1" : config.ollamaBaseUrl);
-  const apiKey = config.groqApiKey || config.openrouterApiKey;
-  const model = config.groqApiKey ? "llama-3.2-90b-vision-preview" : "google/gemini-2.0-flash-001";
+  // Determine the vision model and base URL across all configured providers
+  let baseUrl = "";
+  let apiKey = "";
+  let model = "";
+
+  if (config.geminiApiKey) {
+    baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+    apiKey = config.geminiApiKey;
+    model = "gemini-2.5-flash";
+  } else if (config.groqApiKey) {
+    baseUrl = "https://api.groq.com/openai/v1";
+    apiKey = config.groqApiKey;
+    model = "meta-llama/llama-4-scout-17b-16e-instruct";
+  } else if (config.openrouterApiKey) {
+    baseUrl = config.openrouterBaseUrl || "https://openrouter.ai/api/v1";
+    apiKey = config.openrouterApiKey;
+    model = "google/gemini-2.0-flash-001";
+  } else if (config.nvidiaApiKey) {
+    baseUrl = config.nvidiaBaseUrl || "https://integrate.api.nvidia.com/v1";
+    apiKey = config.nvidiaApiKey;
+    model = "meta/llama-3.2-90b-vision-instruct";
+  } else if (config.ollamaBaseUrl) {
+    baseUrl = `${config.ollamaBaseUrl.replace(/\/v1\/?$/, "")}/v1`;
+    apiKey = "ollama";
+    model = config.ollamaModel || "llava";
+  }
 
   if (!baseUrl || !apiKey) {
     return {
@@ -94,23 +114,11 @@ export async function captureAndAnalyze(question = "Describe what you see on the
     const data = await res.json();
     const analysis = data.choices?.[0]?.message?.content || "Could not analyze the screenshot.";
 
-    try {
-      unlinkSync(screenshot.path);
-    } catch (e) {
-      console.error(`Failed to delete screenshot: ${e.message}`);
-    }
-
     return {
       analysis,
       screenshotPath: screenshot.relativePath,
     };
   } catch (err) {
-    try {
-      unlinkSync(screenshot.path);
-    } catch (e) {
-      console.error(`Failed to delete screenshot: ${e.message}`);
-    }
-
     return {
       analysis: `Vision analysis error: ${err.message}`,
       screenshotPath: screenshot.relativePath,

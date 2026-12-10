@@ -1,5 +1,5 @@
 import Database from "./sqlite.js";
-import { mkdirSync, openSync, closeSync, writeFileSync, readFileSync, rmSync } from "fs";
+import { mkdirSync, openSync, closeSync, writeFileSync, readFileSync, rmSync, copyFileSync, existsSync } from "fs";
 import { execSync } from "child_process";
 import { join } from "path";
 import { createHash } from "crypto";
@@ -13,17 +13,21 @@ mkdirSync(join(ROOT_DIR, "storage", "images"), { recursive: true });
 // ── Single-instance guard ─────────────────────────────────────────
 // node-sqlite3-wasm locks the DB with a `.lock` directory next to the
 // database file, so a second `npm start` while one instance is running
-// fails with `database is locked`. Check first instead of after opening.
-// The port probe catches instances that predate this guard (they don't
-// write a pid file); the pid marker catches same-version restarts.
+// fails with `database is locked`. Only enforce the port/PID exit guard
+// when booting the HTTP server itself; CLI test/utility scripts use a
+// per-process snapshot when the server is already running.
+const entryScript = (process.argv[1] || "").replace(/\\/g, "/");
+const isServerProcess =
+  entryScript.endsWith("/server.js") ||
+  entryScript.endsWith("/app.js") ||
+  entryScript.endsWith("/server/index.js");
+
 const pidPath = join(ROOT_DIR, "data", "content-os.pid");
-const dbFile = join(ROOT_DIR, "data", "content-os.sqlite");
-const lockDir = join(ROOT_DIR, "data", "content-os.sqlite.lock");
+const primaryDbFile = join(ROOT_DIR, "data", "content-os.sqlite");
+const primaryLockDir = join(ROOT_DIR, "data", "content-os.sqlite.lock");
 const pidAlive = (pid) => {
   try {
     process.kill(pid, 0);
-    // On Windows, PIDs get recycled frequently by background tasks/antivirus/cmd.
-    // Verify the process is actually a node process.
     if (process.platform === "win32") {
       try {
         const out = execSync(`tasklist /FI "PID eq ${pid}" /FO CSV /NH`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -34,7 +38,7 @@ const pidAlive = (pid) => {
     }
     return true;
   }
-  catch (e) { return e.code === "EPERM"; } // exists but not ours to signal
+  catch (e) { return e.code === "EPERM"; }
 };
 const portInUse = (port) => new Promise((resolve) => {
   const socket = net.connect({ port, host: "127.0.0.1" });
@@ -43,50 +47,63 @@ const portInUse = (port) => new Promise((resolve) => {
   socket.setTimeout(1500, () => { socket.destroy(); resolve(false); });
 });
 
-// Port is the strongest signal: any alive server has bound it. If it's
-// taken, refuse to start so the second boot never touches the DB at all.
 const portBusy = await portInUse(config.port);
-if (portBusy) {
+if (portBusy && isServerProcess) {
   console.error(
     `\n  Content Agent OS is already running on port ${config.port}.\n` +
-    `  Only one instance may run (the SQLite database can't be shared).\n` +
-    `  - See http://localhost:${config.port} for the running app.\n` +
-    `  - Or kill its process and remove data/content-os.sqlite.lock, then start again.\n`
+    `  Only one server instance may run.\n` +
+    `  - See http://localhost:${config.port} for the running app.\n`
   );
   process.exit(1);
 }
 
-let instanceFd = null;
-for (let attempt = 0; attempt < 2 && instanceFd === null; attempt++) {
-  try {
-    instanceFd = openSync(pidPath, "wx");
-    writeFileSync(instanceFd, String(process.pid));
-  } catch (err) {
-    if (err.code !== "EEXIST") throw err;
-    let holder = -1;
-    try { holder = Number(readFileSync(pidPath, "utf8").trim()); } catch { /* unreadable */ }
-    if (holder > 0 && pidAlive(holder)) {
-      console.error(
-        `\n  Content Agent OS is already running (PID ${holder}).\n` +
-        `  Only one instance may use the database (data/content-os.sqlite).\n` +
-        `  - Or stop it and remove data/content-os.sqlite.lock, then start again.\n`
-      );
-      process.exit(1);
-    }
-    // Marker from a dead process (e.g. force-killed) — reclaim it.
-    rmSync(pidPath, { force: true });
-  }
-}
-const releaseLock = () => {
-  try { closeSync(instanceFd); } catch { /* already closed */ }
-  try { rmSync(pidPath, { force: true }); } catch { /* stale */ }
-};
-process.once("exit", releaseLock);
-for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.once(sig, () => process.exit(0));
+let dbFile = primaryDbFile;
+let lockDir = primaryLockDir;
 
-// The wasm VFS leaves `.lock` behind when a process is force-killed.
-// With the port now confirmed free, any remaining lock is ours to clear.
-try { rmSync(lockDir, { recursive: true, force: true }); } catch { /* not there */ }
+if (isServerProcess) {
+  let instanceFd = null;
+  for (let attempt = 0; attempt < 2 && instanceFd === null; attempt++) {
+    try {
+      instanceFd = openSync(pidPath, "wx");
+      writeFileSync(instanceFd, String(process.pid));
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+      let holder = -1;
+      try { holder = Number(readFileSync(pidPath, "utf8").trim()); } catch { /* unreadable */ }
+      if (holder > 0 && holder !== process.pid && pidAlive(holder)) {
+        console.error(
+          `\n  Content Agent OS is already running (PID ${holder}).\n` +
+          `  Only one server instance may use the database (data/content-os.sqlite).\n`
+        );
+        process.exit(1);
+      }
+      rmSync(pidPath, { force: true });
+    }
+  }
+  const releaseLock = () => {
+    try { if (instanceFd !== null) closeSync(instanceFd); } catch { /* already closed */ }
+    try { rmSync(pidPath, { force: true }); } catch { /* stale */ }
+  };
+  process.once("exit", releaseLock);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.once(sig, () => process.exit(0));
+  try { rmSync(lockDir, { recursive: true, force: true }); } catch { /* not there */ }
+} else if (portBusy || existsSync(primaryLockDir)) {
+  // CLI or test script running alongside active server: use an isolated per-PID snapshot
+  dbFile = join(ROOT_DIR, "data", `content-os.cli-${process.pid}.sqlite`);
+  lockDir = `${dbFile}.lock`;
+  try {
+    if (existsSync(primaryDbFile)) copyFileSync(primaryDbFile, dbFile);
+  } catch { /* fresh db */ }
+  process.once("exit", () => {
+    try { rmSync(dbFile, { force: true }); } catch {}
+    try { rmSync(`${dbFile}-wal`, { force: true }); } catch {}
+    try { rmSync(`${dbFile}-shm`, { force: true }); } catch {}
+    try { rmSync(lockDir, { recursive: true, force: true }); } catch {}
+  });
+} else {
+  try { rmSync(lockDir, { recursive: true, force: true }); } catch { /* not there */ }
+}
+
 const db = new Database(dbFile);
 db.pragma("journal_mode = WAL");
 
@@ -1273,5 +1290,363 @@ export function getAllFaceDescriptors() {
   }));
 }
 
+// ── Stonic Ania × AI Company Map Tables ──────────────────────────
+db.exec(`
+CREATE TABLE IF NOT EXISTS company_sops (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  department TEXT NOT NULL,                       -- agentic_os | content | sales | comms | finance | personal
+  archetype TEXT NOT NULL,                        -- scout | analyst | builder | publisher | groundskeeper | conductor
+  autonomy_tag TEXT NOT NULL DEFAULT 'human_assisted', -- human_led | human_assisted | autonomous
+  trust_streak INTEGER NOT NULL DEFAULT 0,        -- 0..10+ consecutive approved runs
+  trigger_phrases TEXT NOT NULL DEFAULT '',
+  when_to_use TEXT NOT NULL DEFAULT '',
+  inputs_spec TEXT NOT NULL DEFAULT '',
+  steps_markdown TEXT NOT NULL DEFAULT '',
+  handoff_target TEXT NOT NULL DEFAULT '',
+  skill_file_path TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  last_status TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sops_dept ON company_sops(department);
+CREATE INDEX IF NOT EXISTS idx_sops_arch ON company_sops(archetype);
+
+CREATE TABLE IF NOT EXISTS sop_runs (
+  id TEXT PRIMARY KEY,
+  sop_id TEXT NOT NULL,
+  sop_slug TEXT NOT NULL,
+  department TEXT NOT NULL,
+  archetype TEXT NOT NULL,
+  autonomy_tag TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'completed',       -- running | awaiting_approval | completed | failed | rejected
+  input_summary TEXT,
+  output_markdown TEXT,
+  brain_file_written TEXT,
+  approved_by_human INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sop_runs_created ON sop_runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS sales_leads (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  company TEXT,
+  channel TEXT NOT NULL DEFAULT 'LinkedIn',       -- LinkedIn | Instagram | Email | Referral | Inbound DM
+  stage TEXT NOT NULL DEFAULT 'new',              -- new | contacted | call_scheduled | proposal | won | stalled
+  deal_value REAL NOT NULL DEFAULT 0,
+  next_action TEXT,
+  due_date TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_leads_stage ON sales_leads(stage);
+
+CREATE TABLE IF NOT EXISTS character_presets (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  gender TEXT NOT NULL DEFAULT 'female',          -- female | male
+  tagline TEXT NOT NULL,
+  traits TEXT NOT NULL DEFAULT '[]',              -- JSON array of uppercase tags
+  voice_id TEXT NOT NULL DEFAULT 'AOEDE',
+  look_id TEXT NOT NULL DEFAULT 'bob',            -- waves | silk | bob | classic
+  soul_prompt TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+`);
+
+export function upsertCompanySop(row) {
+  const now = new Date().toISOString();
+  const existing = db.prepare("SELECT id FROM company_sops WHERE slug = ?").get(row.slug);
+  if (existing) {
+    db.prepare(`
+      UPDATE company_sops
+      SET title = COALESCE(@title, title),
+          department = COALESCE(@department, department),
+          archetype = COALESCE(@archetype, archetype),
+          autonomy_tag = COALESCE(@autonomy_tag, autonomy_tag),
+          trust_streak = COALESCE(@trust_streak, trust_streak),
+          trigger_phrases = COALESCE(@trigger_phrases, trigger_phrases),
+          when_to_use = COALESCE(@when_to_use, when_to_use),
+          inputs_spec = COALESCE(@inputs_spec, inputs_spec),
+          steps_markdown = COALESCE(@steps_markdown, steps_markdown),
+          handoff_target = COALESCE(@handoff_target, handoff_target),
+          skill_file_path = COALESCE(@skill_file_path, skill_file_path),
+          updated_at = @now
+      WHERE slug = @slug
+    `).run({
+      slug: row.slug,
+      title: row.title ?? null,
+      department: row.department ?? null,
+      archetype: row.archetype ?? null,
+      autonomy_tag: row.autonomy_tag ?? null,
+      trust_streak: row.trust_streak ?? null,
+      trigger_phrases: row.trigger_phrases ?? null,
+      when_to_use: row.when_to_use ?? null,
+      inputs_spec: row.inputs_spec ?? null,
+      steps_markdown: row.steps_markdown ?? null,
+      handoff_target: row.handoff_target ?? null,
+      skill_file_path: row.skill_file_path ?? null,
+      now,
+    });
+    return getCompanySop(row.slug);
+  }
+  const id = row.id || randomUUID();
+  db.prepare(`
+    INSERT INTO company_sops (
+      id, slug, title, department, archetype, autonomy_tag, trust_streak,
+      trigger_phrases, when_to_use, inputs_spec, steps_markdown, handoff_target,
+      skill_file_path, enabled, created_at, updated_at
+    ) VALUES (
+      @id, @slug, @title, @department, @archetype, @autonomy_tag, @trust_streak,
+      @trigger_phrases, @when_to_use, @inputs_spec, @steps_markdown, @handoff_target,
+      @skill_file_path, 1, @now, @now
+    )
+  `).run({
+    id,
+    slug: row.slug,
+    title: row.title,
+    department: row.department,
+    archetype: row.archetype,
+    autonomy_tag: row.autonomy_tag || "human_assisted",
+    trust_streak: row.trust_streak ?? 0,
+    trigger_phrases: row.trigger_phrases || "",
+    when_to_use: row.when_to_use || "",
+    inputs_spec: row.inputs_spec || "",
+    steps_markdown: row.steps_markdown || "",
+    handoff_target: row.handoff_target || "",
+    skill_file_path: row.skill_file_path || null,
+    now,
+  });
+  return getCompanySop(row.slug);
+}
+
+export function getCompanySop(slugOrId) {
+  return (
+    db.prepare("SELECT * FROM company_sops WHERE slug = ? OR id = ?").get(slugOrId, slugOrId) ?? null
+  );
+}
+
+export function listCompanySops({ department, archetype, autonomy_tag } = {}) {
+  const clauses = [];
+  const params = [];
+  if (department) { clauses.push("department = ?"); params.push(department); }
+  if (archetype) { clauses.push("archetype = ?"); params.push(archetype); }
+  if (autonomy_tag) { clauses.push("autonomy_tag = ?"); params.push(autonomy_tag); }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  return db.prepare(`SELECT * FROM company_sops ${where} ORDER BY department ASC, created_at ASC`).all(...params);
+}
+
+export function updateCompanySopStatus(slugOrId, fields) {
+  const sop = getCompanySop(slugOrId);
+  if (!sop) return null;
+  const allowed = [
+    "title", "department", "archetype", "autonomy_tag", "trust_streak",
+    "trigger_phrases", "when_to_use", "inputs_spec", "steps_markdown",
+    "handoff_target", "skill_file_path", "enabled", "last_run_at", "last_status",
+  ];
+  const sets = ["updated_at = @updated_at"];
+  const params = { id: sop.id, updated_at: new Date().toISOString() };
+  for (const [k, v] of Object.entries(fields)) {
+    if (!allowed.includes(k)) continue;
+    sets.push(`${k} = @${k}`);
+    params[k] = v;
+  }
+  db.prepare(`UPDATE company_sops SET ${sets.join(", ")} WHERE id = @id`).run(params);
+  return getCompanySop(sop.id);
+}
+
+export function createSopRun(row) {
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO sop_runs (
+      id, sop_id, sop_slug, department, archetype, autonomy_tag, status,
+      input_summary, output_markdown, brain_file_written, approved_by_human, created_at, finished_at
+    ) VALUES (
+      @id, @sop_id, @sop_slug, @department, @archetype, @autonomy_tag, @status,
+      @input_summary, @output_markdown, @brain_file_written, @approved_by_human, @now, @finished_at
+    )
+  `).run({
+    id,
+    sop_id: row.sop_id,
+    sop_slug: row.sop_slug,
+    department: row.department,
+    archetype: row.archetype,
+    autonomy_tag: row.autonomy_tag,
+    status: row.status || "completed",
+    input_summary: row.input_summary ?? null,
+    output_markdown: row.output_markdown ?? null,
+    brain_file_written: row.brain_file_written ?? null,
+    approved_by_human: row.approved_by_human ? 1 : 0,
+    now,
+    finished_at: row.status === "completed" ? now : null,
+  });
+  return getSopRun(id);
+}
+
+export function getSopRun(id) {
+  return db.prepare("SELECT * FROM sop_runs WHERE id = ?").get(id) ?? null;
+}
+
+export function updateSopRun(id, fields) {
+  const allowed = ["status", "output_markdown", "brain_file_written", "approved_by_human", "finished_at"];
+  const sets = [];
+  const params = { id };
+  for (const [k, v] of Object.entries(fields)) {
+    if (!allowed.includes(k)) continue;
+    sets.push(`${k} = @${k}`);
+    params[k] = v;
+  }
+  if (!sets.length) return getSopRun(id);
+  db.prepare(`UPDATE sop_runs SET ${sets.join(", ")} WHERE id = @id`).run(params);
+  return getSopRun(id);
+}
+
+export function listSopRuns({ department, limit = 30 } = {}) {
+  if (department) {
+    return db.prepare("SELECT * FROM sop_runs WHERE department = ? ORDER BY created_at DESC LIMIT ?").all(department, limit);
+  }
+  return db.prepare("SELECT * FROM sop_runs ORDER BY created_at DESC LIMIT ?").all(limit);
+}
+
+// ── Sales Department CRM Leads ───────────────────────────────────
+export function createSalesLead(row) {
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO sales_leads (id, name, company, channel, stage, deal_value, next_action, due_date, notes, created_at, updated_at)
+    VALUES (@id, @name, @company, @channel, @stage, @deal_value, @next_action, @due_date, @notes, @now, @now)
+  `).run({
+    id,
+    name: row.name,
+    company: row.company ?? "",
+    channel: row.channel ?? "LinkedIn",
+    stage: row.stage ?? "new",
+    deal_value: Number(row.deal_value || 0),
+    next_action: row.next_action ?? "Send intro & value teardown",
+    due_date: row.due_date ?? now.slice(0, 10),
+    notes: row.notes ?? "",
+    now,
+  });
+  return db.prepare("SELECT * FROM sales_leads WHERE id = ?").get(id);
+}
+
+export function listSalesLeads({ stage } = {}) {
+  if (stage) {
+    return db.prepare("SELECT * FROM sales_leads WHERE stage = ? ORDER BY updated_at DESC").all(stage);
+  }
+  return db.prepare("SELECT * FROM sales_leads ORDER BY updated_at DESC").all();
+}
+
+export function updateSalesLead(id, fields) {
+  const allowed = ["name", "company", "channel", "stage", "deal_value", "next_action", "due_date", "notes"];
+  const sets = ["updated_at = @updated_at"];
+  const params = { id, updated_at: new Date().toISOString() };
+  for (const [k, v] of Object.entries(fields)) {
+    if (!allowed.includes(k)) continue;
+    sets.push(`${k} = @${k}`);
+    params[k] = v;
+  }
+  db.prepare(`UPDATE sales_leads SET ${sets.join(", ")} WHERE id = @id`).run(params);
+  return db.prepare("SELECT * FROM sales_leads WHERE id = ?").get(id) ?? null;
+}
+
+export function deleteSalesLead(id) {
+  db.prepare("DELETE FROM sales_leads WHERE id = ?").run(id);
+}
+
+// ── Stonic Character Presets & Look Switcher ─────────────────────
+function hydrateCharacter(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    traits: JSON.parse(row.traits || "[]"),
+    is_active: Boolean(row.is_active),
+  };
+}
+
+export function upsertCharacterPreset(row) {
+  const existing = db.prepare("SELECT id FROM character_presets WHERE slug = ?").get(row.slug);
+  if (existing) {
+    db.prepare(`
+      UPDATE character_presets
+      SET name = COALESCE(@name, name),
+          gender = COALESCE(@gender, gender),
+          tagline = COALESCE(@tagline, tagline),
+          traits = COALESCE(@traits, traits),
+          voice_id = COALESCE(@voice_id, voice_id),
+          look_id = COALESCE(@look_id, look_id),
+          soul_prompt = COALESCE(@soul_prompt, soul_prompt)
+      WHERE slug = @slug
+    `).run({
+      slug: row.slug,
+      name: row.name ?? null,
+      gender: row.gender ?? null,
+      tagline: row.tagline ?? null,
+      traits: row.traits ? JSON.stringify(row.traits) : null,
+      voice_id: row.voice_id ?? null,
+      look_id: row.look_id ?? null,
+      soul_prompt: row.soul_prompt ?? null,
+    });
+    return hydrateCharacter(db.prepare("SELECT * FROM character_presets WHERE slug = ?").get(row.slug));
+  }
+  const id = row.id || randomUUID();
+  db.prepare(`
+    INSERT INTO character_presets (id, slug, name, gender, tagline, traits, voice_id, look_id, soul_prompt, is_active, created_at)
+    VALUES (@id, @slug, @name, @gender, @tagline, @traits, @voice_id, @look_id, @soul_prompt, @is_active, @created_at)
+  `).run({
+    id,
+    slug: row.slug,
+    name: row.name,
+    gender: row.gender || "female",
+    tagline: row.tagline || "",
+    traits: JSON.stringify(row.traits || []),
+    voice_id: row.voice_id || "AOEDE",
+    look_id: row.look_id || "bob",
+    soul_prompt: row.soul_prompt || "",
+    is_active: row.is_active ? 1 : 0,
+    created_at: new Date().toISOString(),
+  });
+  return hydrateCharacter(db.prepare("SELECT * FROM character_presets WHERE slug = ?").get(row.slug));
+}
+
+export function listCharacterPresets() {
+  return db.prepare("SELECT * FROM character_presets ORDER BY created_at ASC").all().map(hydrateCharacter);
+}
+
+export function getActiveCharacterPreset() {
+  const active = db.prepare("SELECT * FROM character_presets WHERE is_active = 1 LIMIT 1").get();
+  if (active) return hydrateCharacter(active);
+  const first = db.prepare("SELECT * FROM character_presets ORDER BY created_at ASC LIMIT 1").get();
+  return hydrateCharacter(first);
+}
+
+export function activateCharacterPreset(slugOrId, { look_id, name } = {}) {
+  const target = db.prepare("SELECT * FROM character_presets WHERE slug = ? OR id = ?").get(slugOrId, slugOrId);
+  if (!target) return null;
+  db.prepare("UPDATE character_presets SET is_active = 0").run();
+  if (look_id || name) {
+    db.prepare(`
+      UPDATE character_presets
+      SET is_active = 1,
+          look_id = COALESCE(@look_id, look_id),
+          name = COALESCE(@name, name)
+      WHERE id = @id
+    `).run({ id: target.id, look_id: look_id ?? null, name: name ?? null });
+  } else {
+    db.prepare("UPDATE character_presets SET is_active = 1 WHERE id = ?").run(target.id);
+  }
+  return hydrateCharacter(db.prepare("SELECT * FROM character_presets WHERE id = ?").get(target.id));
+}
+
 export default db;
+
 

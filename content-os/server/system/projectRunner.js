@@ -143,7 +143,10 @@ export async function runProject(projectName) {
       cwd: strat.dir,
       env: { ...process.env, BROWSER: "none" } // Prevent auto-opening browser directly
     });
-    
+    proc.on("error", (err) => {
+      console.warn(`[ProjectRunner] Process failed to spawn (${strat.cmd}): ${err.message}`);
+    });
+
     processes.push(proc);
 
     proc.stdout.on("data", (data) => {

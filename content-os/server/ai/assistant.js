@@ -56,6 +56,13 @@ import {
   listGithubRepos, getGithubNotifications,
   githubCreateRepo, githubCreateIssue
 } from "../publishers/github.js";
+import {
+  getBrainFiles,
+  executeCompanySop,
+  delegateViaConductor,
+  switchCharacterOrLook,
+} from "./companyEngine.js";
+import { getActiveCharacterPreset } from "../db.js";
 
 function systemPrompt() {
   const tz = getSetting("timezone") || "Asia/Karachi";
@@ -114,6 +121,8 @@ function systemPrompt() {
     "When asked to push code, commit changes, or manage git, use run_system_command to execute git commands directly. When asked to create a new remote repository or issue, use the github_create_repo or github_create_issue tools.\n" +
     "When asked to send or reply to an email, call send_email with recipient, subject, and concise well-written body; sending requires quick user confirmation before dispatch.\n" +
     "SPECIALIST PERSONA ROUTER: For deep domain tasks — LinkedIn/X/carousel content strategy, AI code security audits, code reviews, GeoAI/GIS engineering, FP&A financial analysis, statistical paper reviews, or skeptical QA checks — call consult_specialist on demand rather than giving generic advice.\n" +
+    "AI COMPANY MAP (6 DEPARTMENTS & 23 SOPs): You are the Layer 4 Conductor sitting over 6 departments (Agentic OS, Content, Sales, Comms, Finance, Personal) and their SOP workflows reading/writing the Shared Markdown Brain Vault (SOUL.md, MEMORY.md, COMPANY.md). When asked to run an SOP or delegate a workflow to a department, call run_company_sop or delegate_to_department. When asked to change character persona or holographic look (Waves, Silk, Bob, Classic), call switch_character_persona.\n" +
+    `ACTIVE CHARACTER PERSONA: ${(getActiveCharacterPreset()?.name || "Ania")} (${getActiveCharacterPreset()?.role || "Executive Conductor"}).\n` +
     `Today's date is ${todayISO()} (timezone ${tz}). Resolve relative dates against this date.`
   );
 }
@@ -1091,14 +1100,55 @@ const TOOLS = [
       }
     }
   },
+  // ── AI Company Map Conductor & Stonic Persona Tools ────────────
+  {
+    type: "function", function: {
+      name: "run_company_sop",
+      description: "Execute a specific 5-part SOP workflow inside one of the 6 AI Company departments (e.g. 'content-scout', 'content-teardown', 'content-scriptwriter', 'sales-lead-logger', 'sales-pipeline-review', 'comms-inbox-triage', 'finance-budget-watcher', 'agentic-nightly-consolidation', 'personal-daily-brief').",
+      parameters: {
+        type: "object",
+        properties: {
+          slug: { type: "string", description: "SOP slug to execute" },
+          input: { type: "string", description: "Task input, topic, or parameters for the SOP" },
+        },
+        required: ["slug"]
+      }
+    }
+  },
+  {
+    type: "function", function: {
+      name: "delegate_to_department",
+      description: "Route a business task through the Layer 4 Conductor to automatically select and run the right department SOP (Agentic OS, Content, Sales, Comms, Finance, Personal) and write outputs to the Shared Brain Vault.",
+      parameters: {
+        type: "object",
+        properties: {
+          task: { type: "string", description: "Natural language task to delegate to the AI Company org chart" },
+        },
+        required: ["task"]
+      }
+    }
+  },
+  {
+    type: "function", function: {
+      name: "switch_character_persona",
+      description: "Switch the active Stonic AI character persona (e.g. 'assistant', 'partner', 'best-friend', 'cooper-butler', 'strategist') or 3D hologram look ('waves', 'silk', 'bob', 'classic').",
+      parameters: {
+        type: "object",
+        properties: {
+          characterId: { type: "string", description: "Character preset ID (e.g. 'assistant', 'partner', 'cooper-butler', 'strategist')" },
+          look: { type: "string", enum: ["waves", "silk", "bob", "classic"], description: "Holographic avatar look preset" },
+        },
+        required: []
+      }
+    }
+  },
 ];
 
 // ── Tool executors ───────────────────────────────────────────────
-const generatedImages = [];
-const createdDrafts = [];
-const pendingRequests = [];
-
-export async function runTool(name, args) {
+export async function runTool(name, args, ctx = {}) {
+  const generatedImages = ctx.generatedImages || [];
+  const createdDrafts = ctx.createdDrafts || [];
+  const pendingRequests = ctx.pendingRequests || [];
   switch (name) {
     case "github_list_repos":
       return await listGithubRepos();
@@ -1882,6 +1932,15 @@ export async function runTool(name, args) {
       try { broadcastGlobal({ type: "settings:update", settings: { assistant_language: lang } }); } catch {}
       return { success: true, language: lang, message: `Conversational language permanently set to ${lang}. Cooper will now converse in ${lang} continuously.` };
     }
+    case "run_company_sop": {
+      return await executeCompanySop(args.slug, { input: args.input || "" });
+    }
+    case "delegate_to_department": {
+      return await delegateViaConductor(args.task);
+    }
+    case "switch_character_persona": {
+      return switchCharacterOrLook({ characterId: args.characterId, look: args.look });
+    }
     default:
       return { error: `Unknown tool ${name}` };
   }
@@ -1940,6 +1999,7 @@ const DOMAIN_TOOL_GROUPS = [
   { re: /god.?s.?eye|satellite|flight|aircraft|airspace|military|iss|space\s*station|orbit|earthquake|cable|thermal|flir|night\s*vision|crt|optics|recon|fly\s*to/i, names: ["godseye_launch", "godseye_orbit", "godseye_set_optics", "godseye_toggle_layer", "godseye_scan_airspace", "godseye_iss_tracker"] },
   { re: /gesture|hand|pinch|swipe|peace|thumbs|fist|air\s*mouse/i, names: ["get_gesture_controller_status", "trigger_gesture_action"] },
   { re: /paper|papers|arxiv|openalex|europe\s*pmc|scholar|study|research\s*paper|doi|citation/i, names: ["lookup_scientific_papers"] },
+  { re: /sop|department|delegate|conductor|company\s*map|lead|pipeline|prospect|teardown|scout|groundskeeper|character|persona|ania|look|waves|silk|bob/i, names: ["run_company_sop", "delegate_to_department", "switch_character_persona"] },
 ];
 
 /**
@@ -2031,9 +2091,10 @@ export async function* askAssistantStream(text, history = []) {
   // Persist language choice across turns (e.g. locks in Urdu until asked for English)
   checkAndPersistLanguageSwitch(query);
 
-  generatedImages.length = 0;
-  createdDrafts.length = 0;
-  pendingRequests.length = 0;
+  const generatedImages = [];
+  const createdDrafts = [];
+  const pendingRequests = [];
+  const toolCtx = { generatedImages, createdDrafts, pendingRequests };
   const actions = [];
   const toolResults = [];
   const model = getSetting("assistant_fast_model")
@@ -2104,7 +2165,7 @@ export async function* askAssistantStream(text, history = []) {
       let args = {};
       try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* tolerate */ }
       let result;
-      try { result = await runTool(call.function.name, args); }
+      try { result = await runTool(call.function.name, args, toolCtx); }
       catch (e) { result = { error: e.message }; }
       actions.push(call.function.name);
       toolResults.push({ tool: call.function.name, args, result });
