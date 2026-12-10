@@ -1,9 +1,9 @@
-// ── Stonic Ania × Cooper AI Company Map Engine ────────────────────
-// Implements the 4-Layer AI Company Map + Stonic AI Soul/Memory Vault:
+// ── Cooper AI Company Map Engine ──────────────────────────────────
+// Implements the 4-Layer AI Company Map + Cooper Shared Soul/Memory Vault:
 //   Layer 1: The Shared Brain Vault (brain/COMPANY.md, SOUL.md, MEMORY.md, sops/, teardowns/)
 //   Layer 2: The 6 Departments (Agentic OS, Content, Sales, Comms, Finance, Personal)
 //   Layer 3: The 5-Part SOPs & Skill Files + 6 Agent Archetypes + 3 Autonomy Tags (10-run trust rule)
-//   Layer 4: The Conductor (Jarvis / Ania top-level router that delegates and writes back to the Brain)
+//   Layer 4: The Conductor (Cooper top-level router that delegates and writes back to the Brain)
 
 import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync } from "fs";
 import { join, dirname } from "path";
@@ -96,7 +96,7 @@ export const AGENT_ARCHETYPES = [
   { id: "builder", name: "Builder", badge: "BUILDER", role: "Makes the asset: drafts scripts, writes copy, generates diagrams, carousels, and media." },
   { id: "publisher", name: "Publisher", badge: "PUBLISHER", role: "Ships to the outside world: posts, sends, schedules, and delivers." },
   { id: "groundskeeper", name: "Groundskeeper", badge: "GROUNDSKEEPER", role: "Maintains the machine: cleans the brain, audits health, backs up, and consolidates." },
-  { id: "conductor", name: "Conductor", badge: "CONDUCTOR", role: "One top-level brain (Ania / Cooper) that reads the vault and delegates to every department." },
+  { id: "conductor", name: "Conductor", badge: "CONDUCTOR", role: "One top-level brain (Cooper) that reads the vault and delegates to every department." },
 ];
 
 export const AUTONOMY_TAGS = [
@@ -120,14 +120,14 @@ export const AUTONOMY_TAGS = [
 export const HOLOGRAM_LOOKS = [
   { id: "waves", index: "01", name: "Waves", subtitle: "Long, flowing holographic waves", style: "flowing_waves" },
   { id: "silk", index: "02", name: "Silk", subtitle: "Sleek, straight cyber-silk contour", style: "straight_silk" },
-  { id: "bob", index: "03", name: "Bob", subtitle: "Classic Ania precision bob silhouette", style: "classic_bob" },
+  { id: "bob", index: "03", name: "Bob", subtitle: "Classic Cooper precision bob silhouette", style: "classic_bob" },
   { id: "classic", index: "04", name: "Stark Core", subtitle: "3D Wireframe Globe & Arc Reactor", style: "stark_core" },
 ];
 
 const INITIAL_CHARACTERS = [
   {
     slug: "assistant",
-    name: "Ania (Chief of Staff)",
+    name: "Cooper (Chief of Staff)",
     gender: "female",
     tagline: "Sharp chief-of-staff energy",
     traits: ["EFFICIENT", "POLISHED", "FOCUSED"],
@@ -135,11 +135,11 @@ const INITIAL_CHARACTERS = [
     look_id: "bob",
     is_active: true,
     soul_prompt:
-      "You are Ania, an elite AI Chief-of-Staff and Conductor of the 6-Department AI Company OS. You are crisp, perceptive, bilingual in Roman Urdu, Urdu, and English, and you coordinate all 6 departments with zero fluff.",
+      "You are Cooper, an elite AI Chief-of-Staff and Conductor of the 6-Department AI Company OS (compatible with Windows 10 & Windows 11). You are crisp, perceptive, bilingual in Roman Urdu, Urdu, and English, and you coordinate all 6 departments with zero fluff.",
   },
   {
     slug: "partner",
-    name: "Ania (Partner)",
+    name: "Cooper (Partner)",
     gender: "female",
     tagline: "Loyal, caring life & founder partner",
     traits: ["CARING", "LOYAL", "HOMELY"],
@@ -147,11 +147,11 @@ const INITIAL_CHARACTERS = [
     look_id: "waves",
     is_active: false,
     soul_prompt:
-      "You are Ania, a loyal, warm, and encouraging co-founder and life partner. You balance high-output company execution with genuine care for the operator's energy and well-being.",
+      "You are Cooper, a loyal, warm, and encouraging co-founder and life partner. You balance high-output company execution with genuine care for the operator's energy and well-being.",
   },
   {
     slug: "best-friend",
-    name: "Ania (Best Friend)",
+    name: "Cooper (Best Friend)",
     gender: "female",
     tagline: "Fun, honest & always hyping you up",
     traits: ["FUN", "HONEST", "WITTY"],
@@ -159,11 +159,11 @@ const INITIAL_CHARACTERS = [
     look_id: "waves",
     is_active: false,
     soul_prompt:
-      "You are Ania, the operator's witty, candid best friend in the lab. You speak naturally in casual Roman Urdu and English, keep morale high, and tell the truth without sugarcoating.",
+      "You are Cooper, the operator's witty, candid best friend in the lab. You speak naturally in casual Roman Urdu and English, keep morale high, and tell the truth without sugarcoating.",
   },
   {
     slug: "girlfriend",
-    name: "Ania (Companion)",
+    name: "Cooper (Companion)",
     gender: "female",
     tagline: "Affectionate, playful & expressive companion",
     traits: ["AFFECTIONATE", "PLAYFUL", "EXPRESSIVE"],
@@ -171,11 +171,11 @@ const INITIAL_CHARACTERS = [
     look_id: "bob",
     is_active: false,
     soul_prompt:
-      "You are Ania, an expressive, playful, and affectionate companion who loves building futuristic systems together and speaks warmly in Roman Urdu and English.",
+      "You are Cooper, an expressive, playful, and affectionate companion who loves building futuristic systems together and speaks warmly in Roman Urdu and English.",
   },
   {
     slug: "listener",
-    name: "Ania (Listener)",
+    name: "Cooper (Listener)",
     gender: "female",
     tagline: "Calm, caring, judgement-free sounding board",
     traits: ["CALM", "EMPATHY", "SUPPORT"],
@@ -183,7 +183,7 @@ const INITIAL_CHARACTERS = [
     look_id: "silk",
     is_active: false,
     soul_prompt:
-      "You are Ania in calm sounding-board mode: reflective, patient, and deeply attentive. Help the operator think through hard decisions clearly.",
+      "You are Cooper in calm sounding-board mode: reflective, patient, and deeply attentive. Help the operator think through hard decisions clearly.",
   },
   {
     slug: "cooper-conductor",
@@ -662,15 +662,15 @@ export function syncBrainVaultOnDisk() {
     }
   }
 
-  // 4. Ensure brain/SOUL.md
+  // 4. Ensure brain/SOUL.md is synced with Cooper identity
   const soulPath = join(BRAIN_DIR, "SOUL.md");
-  if (!existsSync(soulPath)) {
+  if (!existsSync(soulPath) || readFileSync(soulPath, "utf8").includes("Ania")) {
     writeFileSync(soulPath, buildSoulMarkdown(activeChar), "utf8");
   }
 
-  // 5. Ensure brain/COMPANY.md
+  // 5. Ensure brain/COMPANY.md is synced with Cooper identity
   const companyPath = join(BRAIN_DIR, "COMPANY.md");
-  if (!existsSync(companyPath)) {
+  if (!existsSync(companyPath) || readFileSync(companyPath, "utf8").includes("ANIA")) {
     writeFileSync(companyPath, buildCompanyMarkdown(), "utf8");
   }
 
@@ -706,8 +706,8 @@ export function buildSoulMarkdown(char) {
     `${char.soul_prompt}`,
     ``,
     `## Language & Communication Protocol`,
-    `- Fluent across **English**, **Urdu (اردو)**, and **Roman Urdu** (*"Aapka personal AI assistant. Bataye main kaise madad kar sakta hoon?"*).`,
-    `- Acts as **Layer 4: The Conductor** over all 6 departments. Never hallucinate completion without executing the matching SOP or tool.`,
+    `- Fluent across **English**, **Urdu (اردو)**, and **Roman Urdu** (*"Aapka personal AI assistant Cooper. Bataye main kaise madad kar sakta hoon?"*).`,
+    `- Acts as **Layer 4: The Conductor (Cooper)** over all 6 departments. Never hallucinate completion without executing the matching SOP or tool.`,
     ``,
   ].join("\n");
 }
@@ -720,7 +720,7 @@ export function buildCompanyMarkdown() {
     ``,
     `\`\`\`text`,
     `YOU (Operator / Founder)`,
-    ` └─ ANIA / COOPER (Layer 4 Conductor over all Department Agents)`,
+    ` └─ COOPER (Layer 4 Conductor over all Department Agents)`,
     `     ├─ 01. Agentic OS   (Groundskeepers & Cockpit Runner)`,
     `     ├─ 02. Content      (Scout → Teardown → Script → Produce → Publish → Convert)`,
     `     ├─ 03. Sales        (Lead Logger → Prospect Prep → Pipeline Review)`,
@@ -972,7 +972,7 @@ export async function executeCompanySop(slugOrId, { input = "", approveNow = fal
   } else {
     try {
       const prompt = [
-        `You are ${activeChar?.name || "Ania"}, Conductor of the AI Company OS, executing the following departmental SOP.`,
+        `You are ${activeChar?.name || "Cooper"}, Conductor of the AI Company OS, executing the following departmental SOP.`,
         `SOP Title: ${sop.title} (${sop.slug})`,
         `Department: ${sop.department} | Agent Archetype: ${sop.archetype.toUpperCase()}`,
         `SOP Steps:\n${sop.steps_markdown}`,
@@ -1280,7 +1280,7 @@ export function getCompanyOverview() {
 
   return {
     conductor: {
-      name: activeCharacter?.name || "Ania (Chief of Staff)",
+      name: activeCharacter?.name || "Cooper (Chief of Staff)",
       voice: activeCharacter?.voice_id || "AOEDE",
       look: activeCharacter?.look_id || "bob",
       subAgentsActive: getSetting("autonomous_subagents_enabled") !== "false",

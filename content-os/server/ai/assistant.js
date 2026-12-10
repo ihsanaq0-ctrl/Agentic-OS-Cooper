@@ -63,6 +63,12 @@ import {
   switchCharacterOrLook,
 } from "./companyEngine.js";
 import { getActiveCharacterPreset } from "../db.js";
+import {
+  inspectSelfCondition,
+  exploreSelfAdditions,
+  readSelfSourceFile,
+  applySelfUpgrade,
+} from "../system/selfEvolution.js";
 
 function systemPrompt() {
   const tz = getSetting("timezone") || "Asia/Karachi";
@@ -80,8 +86,8 @@ function systemPrompt() {
     "volunteer extra facts, summaries, or follow-up suggestions the user didn't request. If a yes/no or " +
     "one-word answer is correct, give just that. " +
     `CURRENT PERSISTENT CONVERSATIONAL LANGUAGE: ${preferredLang}. You MUST conduct this entire conversation, respond, and speak in ${preferredLang} until Ihsan explicitly instructs you to switch to another language. Do NOT revert to English or any other language unless explicitly commanded. If ${preferredLang} is Urdu (اردو), reply in polite, fluent, natural Urdu (using respectful butler terms like جناب or حضور) and keep spoken responses concise (1-2 sentences) so they speak cleanly via voice. ` +
-    "CRITICAL EXECUTION HONESTY (NEVER LIE): Whenever Ihsan asks you to perform ANY action (play YouTube, open URL/tab, search in browser, minimize/maximize/focus/close window, launch app, type in Notepad, lock/power, email, news, weather), you MUST invoke the matching tool FIRST — even when spoken in Urdu or Roman Urdu (e.g. 'youtube par gana chalao', 'new tab kholo', 'browser minimize karo', 'notepad khol kar likho'). NEVER say 'Done', 'Opened', 'Minimized', 'Played', 'Hogaya', or 'ہو گیا' unless a tool executed in this turn and returned success/opened/launched=true. If a tool returns an error or you have no tool for a request, report the exact limitation/error honestly. Cooper runs on Windows 11 — NEVER suggest or run Linux commands like xdotool.\n" +
-    "You can play songs/videos on YouTube, control desktop browser tabs and searches (browser_control, open_browser), minimize/maximize/focus/close Windows application windows (window_control), launch software and type UTF-8 text/Urdu directly into apps like Notepad (launch_software, type_text), check real-time weather, " +
+    "CRITICAL EXECUTION HONESTY (NEVER LIE): Whenever Ihsan asks you to perform ANY action (play YouTube, open URL/tab, search in browser, minimize/maximize/focus/close window, launch app, type in Notepad, lock/power, email, news, weather, check your own condition/self-status, explore your own code/additions, or upgrade yourself), you MUST invoke the matching tool FIRST — even when spoken in Urdu or Roman Urdu (e.g. 'youtube par gana chalao', 'new tab kholo', 'browser minimize karo', 'notepad khol kar likho', 'apni condition check karo', 'apne bare me explore karo k kya addition hui he', 'khud me upgrade karo'). NEVER say 'Done', 'Opened', 'Minimized', 'Played', 'Hogaya', or 'ہو گیا' unless a tool executed in this turn and returned success/opened/launched=true. If a tool returns an error or you have no tool for a request, report the exact limitation/error honestly. Cooper runs natively on both Windows 10 and Windows 11 — NEVER suggest or run Linux commands like xdotool.\n" +
+    "You can play songs/videos on YouTube, control desktop browser tabs and searches (browser_control, open_browser), minimize/maximize/focus/close Windows 10 and Windows 11 application windows (window_control), launch software and type UTF-8 text/Urdu directly into apps like Notepad (launch_software, type_text), check real-time weather, " +
     "fetch live news via NewsAPI / web, control PC power (shutdown, restart, sleep, lock screen, abort shutdown), " +
     "launch installed software, open websites in the browser, execute system commands, read Ihsan's finances, " +
     "mail, send/reply to emails (via SMTP or Gmail OAuth), check outbound mail status/sent history, tasks, connected social media accounts, add or check off tasks, and draft content.\n" +
@@ -121,14 +127,15 @@ function systemPrompt() {
     "When asked to push code, commit changes, or manage git, use run_system_command to execute git commands directly. When asked to create a new remote repository or issue, use the github_create_repo or github_create_issue tools.\n" +
     "When asked to send or reply to an email, call send_email with recipient, subject, and concise well-written body; sending requires quick user confirmation before dispatch.\n" +
     "SPECIALIST PERSONA ROUTER: For deep domain tasks — LinkedIn/X/carousel content strategy, AI code security audits, code reviews, GeoAI/GIS engineering, FP&A financial analysis, statistical paper reviews, or skeptical QA checks — call consult_specialist on demand rather than giving generic advice.\n" +
-    "AI COMPANY MAP (6 DEPARTMENTS & 23 SOPs): You are the Layer 4 Conductor sitting over 6 departments (Agentic OS, Content, Sales, Comms, Finance, Personal) and their SOP workflows reading/writing the Shared Markdown Brain Vault (SOUL.md, MEMORY.md, COMPANY.md). When asked to run an SOP or delegate a workflow to a department, call run_company_sop or delegate_to_department. When asked to change character persona or holographic look (Waves, Silk, Bob, Classic), call switch_character_persona.\n" +
-    `ACTIVE CHARACTER PERSONA: ${(getActiveCharacterPreset()?.name || "Ania")} (${getActiveCharacterPreset()?.role || "Executive Conductor"}).\n` +
+    "AI COMPANY MAP (6 DEPARTMENTS & 23 SOPs): You are Cooper, the Layer 4 Conductor sitting over 6 departments (Agentic OS, Content, Sales, Comms, Finance, Personal) and their SOP workflows reading/writing the Shared Markdown Brain Vault (SOUL.md, MEMORY.md, COMPANY.md). When asked to run an SOP or delegate a workflow to a department, call run_company_sop or delegate_to_department. When asked to change character persona or holographic look (Waves, Silk, Bob, Classic), call switch_character_persona.\n" +
+    "SELF-AWARENESS, SELF-EXPLORATION & GUIDED SELF-UPGRADE: You can inspect your own internal condition, health, core file integrity, SQLite database counts, AI providers, and Windows 10/11 OS environment by calling inspect_self_status. You can explore your own architecture, active subsystems, recently added or modified code files, and self-upgrade history by calling explore_self_additions. You can read or search any of your own source code files by calling read_self_source. And when Ihsan asks you to upgrade, modify, or enhance your own code/features, call read_self_source first to inspect the exact lines and then call apply_self_upgrade (which creates an automatic backup, verifies syntax with node --check, and logs the upgrade to brain/MEMORY.md).\n" +
+    `ACTIVE CHARACTER PERSONA: ${(getActiveCharacterPreset()?.name || "Cooper (Chief of Staff)")} (${getActiveCharacterPreset()?.role || "Executive Conductor"}).\n` +
     `Today's date is ${todayISO()} (timezone ${tz}). Resolve relative dates against this date.`
   );
 }
 
 // Tools that take real time (web/network/image gen/permission)
-const SLOW_TOOLS = new Set(["send_email", "github_list_repos", "github_get_notifications", "research_web", "get_live_news", "get_weather", "play_youtube", "generate_image", "create_diagram", "draft_content", "create_content_draft", "launch_software", "open_browser", "power_control", "run_system_command", "capture_screen", "recall_memory", "search_context_database", "get_briefing", "lock_cooper", "open_biometric_portal", "barehands_present", "barehands_add_card", "barehands_clear_board", "brainstorm_topic", "godseye_launch", "godseye_orbit", "godseye_scan_airspace", "godseye_iss_tracker", "record_project_demo", "run_project", "take_screenshot", "start_screen_recording", "run_browser_task", "lookup_scientific_papers", "consult_specialist"]);
+const SLOW_TOOLS = new Set(["send_email", "github_list_repos", "github_get_notifications", "research_web", "get_live_news", "get_weather", "play_youtube", "generate_image", "create_diagram", "draft_content", "create_content_draft", "launch_software", "open_browser", "power_control", "run_system_command", "capture_screen", "recall_memory", "search_context_database", "get_briefing", "lock_cooper", "open_biometric_portal", "barehands_present", "barehands_add_card", "barehands_clear_board", "brainstorm_topic", "godseye_launch", "godseye_orbit", "godseye_scan_airspace", "godseye_iss_tracker", "record_project_demo", "run_project", "take_screenshot", "start_screen_recording", "run_browser_task", "lookup_scientific_papers", "consult_specialist", "apply_self_upgrade"]);
 
 function ackForCalls(calls) {
   const names = calls.map((c) => c.function?.name);
@@ -1131,7 +1138,7 @@ const TOOLS = [
   {
     type: "function", function: {
       name: "switch_character_persona",
-      description: "Switch the active Stonic AI character persona (e.g. 'assistant', 'partner', 'best-friend', 'cooper-butler', 'strategist') or 3D hologram look ('waves', 'silk', 'bob', 'classic').",
+      description: "Switch the active Cooper AI character persona (e.g. 'assistant', 'partner', 'best-friend', 'cooper-butler', 'strategist') or 3D hologram look ('waves', 'silk', 'bob', 'classic').",
       parameters: {
         type: "object",
         properties: {
@@ -1139,6 +1146,63 @@ const TOOLS = [
           look: { type: "string", enum: ["waves", "silk", "bob", "classic"], description: "Holographic avatar look preset" },
         },
         required: []
+      }
+    }
+  },
+  // ── Cooper Self-Awareness, Self-Exploration, Diagnostics & Guided Self-Upgrade Tools ──
+  {
+    type: "function", function: {
+      name: "inspect_self_status",
+      description: "Check Cooper's own internal condition, health, core file integrity, SQLite database metrics, active AI providers, memory tiers, and Windows 10 / Windows 11 OS compatibility status. Use whenever asked about Cooper's condition, health, status, or 'apni condition batao / apne bare me check karo'.",
+      parameters: {
+        type: "object",
+        properties: {},
+        required: []
+      }
+    }
+  },
+  {
+    type: "function", function: {
+      name: "explore_self_additions",
+      description: "Explore Cooper's own architecture, active subsystems, recently added or modified source files, and self-upgrade history. Use whenever asked 'tum me kya addition hui he', 'apne bare me explore karo', or 'what features/upgrades were added to you'.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Max number of recent source files to list (default 20)" }
+        },
+        required: []
+      }
+    }
+  },
+  {
+    type: "function", function: {
+      name: "read_self_source",
+      description: "Read or search Cooper's own source code files (relative to content-os, e.g. 'server/ai/companyEngine.js', 'public/hud/stonicCockpit.js') so Cooper can inspect its own code and prepare upgrades.",
+      parameters: {
+        type: "object",
+        properties: {
+          filePath: { type: "string", description: "Relative file path inside content-os (e.g. 'server/ai/companyEngine.js')" },
+          startLine: { type: "number", description: "1-indexed start line (default 1)" },
+          endLine: { type: "number", description: "1-indexed end line (default 200)" },
+          search: { type: "string", description: "Optional substring or keyword to search for in the file" }
+        },
+        required: ["filePath"]
+      }
+    }
+  },
+  {
+    type: "function", function: {
+      name: "apply_self_upgrade",
+      description: "Apply a targeted code upgrade to one of Cooper's own source files with automatic timestamped backup in storage/self-backups/, automatic syntax validation (node --check with rollback on failure), and Shared Brain Vault (brain/MEMORY.md) logging.",
+      parameters: {
+        type: "object",
+        properties: {
+          filePath: { type: "string", description: "Relative file path inside content-os to upgrade" },
+          targetText: { type: "string", description: "Exact existing code snippet to replace" },
+          replacementText: { type: "string", description: "New upgraded code snippet" },
+          description: { type: "string", description: "Summary of the self-upgrade for brain/MEMORY.md" }
+        },
+        required: ["filePath", "targetText", "replacementText"]
       }
     }
   },
@@ -1941,6 +2005,28 @@ export async function runTool(name, args, ctx = {}) {
     case "switch_character_persona": {
       return switchCharacterOrLook({ characterId: args.characterId, look: args.look });
     }
+    case "inspect_self_status": {
+      return inspectSelfCondition();
+    }
+    case "explore_self_additions": {
+      return exploreSelfAdditions({ limit: args.limit || 20 });
+    }
+    case "read_self_source": {
+      return readSelfSourceFile({
+        filePath: args.filePath,
+        startLine: args.startLine,
+        endLine: args.endLine,
+        search: args.search,
+      });
+    }
+    case "apply_self_upgrade": {
+      return applySelfUpgrade({
+        filePath: args.filePath,
+        targetText: args.targetText,
+        replacementText: args.replacementText,
+        description: args.description,
+      });
+    }
     default:
       return { error: `Unknown tool ${name}` };
   }
@@ -1983,6 +2069,7 @@ const CORE_TOOL_NAMES = new Set([
   "capture_screen", "get_briefing", "consult_specialist",
   "set_assistant_language", "draft_content", "create_content_draft",
   "analyze_spending", "list_projects",
+  "inspect_self_status", "explore_self_additions",
 ]);
 
 const DOMAIN_TOOL_GROUPS = [
@@ -1999,7 +2086,8 @@ const DOMAIN_TOOL_GROUPS = [
   { re: /god.?s.?eye|satellite|flight|aircraft|airspace|military|iss|space\s*station|orbit|earthquake|cable|thermal|flir|night\s*vision|crt|optics|recon|fly\s*to/i, names: ["godseye_launch", "godseye_orbit", "godseye_set_optics", "godseye_toggle_layer", "godseye_scan_airspace", "godseye_iss_tracker"] },
   { re: /gesture|hand|pinch|swipe|peace|thumbs|fist|air\s*mouse/i, names: ["get_gesture_controller_status", "trigger_gesture_action"] },
   { re: /paper|papers|arxiv|openalex|europe\s*pmc|scholar|study|research\s*paper|doi|citation/i, names: ["lookup_scientific_papers"] },
-  { re: /sop|department|delegate|conductor|company\s*map|lead|pipeline|prospect|teardown|scout|groundskeeper|character|persona|ania|look|waves|silk|bob/i, names: ["run_company_sop", "delegate_to_department", "switch_character_persona"] },
+  { re: /sop|department|delegate|conductor|company\s*map|lead|pipeline|prospect|teardown|scout|groundskeeper|character|persona|cooper|look|waves|silk|bob/i, names: ["run_company_sop", "delegate_to_department", "switch_character_persona"] },
+  { re: /self|condition|upgrade|addition|explore|architecture|subsystem|diagnos|health|apne\s*bare|apni\s*condition|khud|source\s*file|windows\s*10|windows\s*11/i, names: ["inspect_self_status", "explore_self_additions", "read_self_source", "apply_self_upgrade"] },
 ];
 
 /**

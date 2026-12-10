@@ -1,8 +1,9 @@
 @echo off
 setlocal
-title COOPER - Unified Agentic OS
+title COOPER - Unified Agentic OS (Windows 10 / 11)
 echo ===================================================
 echo   COOPER - Unified Agentic OS (Butler Edition)
+echo   Compatible with Windows 10 ^& Windows 11
 echo   Tri-Modal: Voice, Text, and Hand Gestures
 echo ===================================================
 echo.

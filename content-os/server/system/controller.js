@@ -184,6 +184,10 @@ const APP_ALIASES = {
   word: "winword",
   excel: "excel",
   powerpoint: "powerpnt",
+  settings: "ms-settings:",
+  "windows settings": "ms-settings:",
+  control: "control",
+  "control panel": "control",
 };
 
 const PROCESS_NAMES = {
@@ -199,12 +203,14 @@ const PROCESS_NAMES = {
   "vs code": ["Code"],
   vscode: ["Code"],
   "visual studio code": ["Code"],
-  terminal: ["WindowsTerminal", "wt"],
-  "windows terminal": ["WindowsTerminal", "wt"],
+  terminal: ["WindowsTerminal", "wt", "powershell", "pwsh", "cmd"],
+  "windows terminal": ["WindowsTerminal", "wt", "powershell", "pwsh"],
   explorer: ["explorer"],
   "file explorer": ["explorer"],
-  calculator: ["CalculatorApp", "calc"],
-  calc: ["CalculatorApp", "calc"],
+  calculator: ["CalculatorApp", "Calculator", "win32calc", "calc", "ApplicationFrameHost"],
+  calc: ["CalculatorApp", "Calculator", "win32calc", "calc", "ApplicationFrameHost"],
+  settings: ["SystemSettings", "ApplicationFrameHost"],
+  "windows settings": ["SystemSettings", "ApplicationFrameHost"],
   spotify: ["Spotify"],
   vlc: ["vlc"],
   discord: ["Discord"],
@@ -346,14 +352,15 @@ export async function playYouTube(query) {
 }
 
 /**
- * Launch an installed application on Windows (verifies launch via Start-Process)
+ * Launch an installed application on Windows 10 & Windows 11
+ * (resolves PATH, Windows 10 wt->powershell fallback, Registry App Paths, and LocalAppData\Programs)
  */
 export function launchSoftware(appName) {
   return new Promise((resolve, reject) => {
     const raw = String(appName || "").trim().toLowerCase();
     if (!raw) return reject(new Error("Application name is required"));
 
-    const executable = APP_ALIASES[raw] || raw.replace(/[^a-zA-Z0-9_\-.]/g, "");
+    const executable = APP_ALIASES[raw] || raw.replace(/[^a-zA-Z0-9_\-.:]/g, "");
     if (!executable) return reject(new Error(`Invalid application name: "${appName}"`));
 
     if (process.platform !== "win32") {
@@ -366,7 +373,28 @@ export function launchSoftware(appName) {
     const appB64 = Buffer.from(executable, "utf8").toString("base64");
     const script = `
       $app = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${appB64}'))
-      Start-Process -FilePath $app -ErrorAction Stop
+      if ($app -eq 'wt' -and -not (Get-Command 'wt.exe' -ErrorAction SilentlyContinue)) {
+        $app = 'powershell.exe'
+      }
+      $resolved = $app
+      if (-not ($app -like '*:*') -and -not (Get-Command $app -ErrorAction SilentlyContinue)) {
+        $exeName = if ($app.EndsWith('.exe')) { $app } else { "$app.exe" }
+        $regPaths = @(
+          "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\$exeName",
+          "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\$exeName"
+        )
+        foreach ($rp in $regPaths) {
+          if (Test-Path $rp) {
+            $val = (Get-ItemProperty -Path $rp -ErrorAction SilentlyContinue).'(default)'
+            if ($val -and (Test-Path $val)) { $resolved = $val; break }
+          }
+        }
+        if ($resolved -eq $app -and $app -ieq 'code') {
+          $vsPath = Join-Path $env:LOCALAPPDATA 'Programs\\Microsoft VS Code\\Code.exe'
+          if (Test-Path $vsPath) { $resolved = $vsPath }
+        }
+      }
+      Start-Process -FilePath $resolved -ErrorAction Stop
     `;
     runPsScript(script, { timeout: 10000 })
       .then(() => resolve({ launched: true, app: executable, message: `Launched ${appName}` }))

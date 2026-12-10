@@ -25,18 +25,19 @@
       <div class="logo">
         <div class="logo-icon">◈</div>
         <div>
-          <h1 id="brandTitle">Ania <span class="stonic-ver">v3.1.24</span></h1>
-          <p class="subtitle" id="brandSub">Stonic × Cooper · AI Company OS</p>
+          <h1 id="brandTitle">Cooper <span class="stonic-ver">v3.1.24</span></h1>
+          <p class="subtitle" id="brandSub">Cooper · AI Company OS (Win 10/11)</p>
         </div>
       </div>
 
       <div class="stonic-top-center home-only">
         <button type="button" class="stonic-nav-link" id="stonicTopExploreBtn">◎ AI Company Map (6 Depts)</button>
+        <button type="button" class="stonic-nav-link" id="stonicTopSelfCoreBtn" title="Inspect Cooper's Own Condition, Recent Additions &amp; Self-Upgrades">🔍 Self-Core &amp; Upgrades</button>
         <button type="button" class="stonic-nav-link" id="stonicTopLookBtn">✦ Hologram Look: <b id="stonicActiveLookTag">WAVES</b></button>
         <button type="button" class="stonic-awareness-pill active" id="stonicAwarenessToggle" title="Toggle Proactive Memory &amp; Web Awareness">
           <span class="aw-dot"></span> Awareness
         </button>
-        <span class="stonic-persona-pill" id="stonicActiveCharName">Ania · Executive Conductor</span>
+        <span class="stonic-persona-pill" id="stonicActiveCharName">Cooper · Executive Conductor</span>
       </div>
 
       <div class="header-actions">
@@ -114,6 +115,7 @@
                 <button class="chip-btn panel-switch-btn" data-open-panel="content" title="Toggle Content">◎ Content</button>
                 <button class="chip-btn" data-prompt="Look at my screen and tell me what's on it">👁 Screen</button>
                 <button class="chip-btn" data-prompt="Give me my morning briefing">🎙 Briefing</button>
+                <button class="chip-btn" data-prompt="Apni condition check karo aur batao tum me kya naya addition hua he">🔍 Self-Check</button>
                 <button class="chip-btn" data-prompt="List my git projects in workspace">💻 Projects</button>
               </div>
             </div>
@@ -160,7 +162,7 @@
                   <button type="button" class="nc-btn active" id="stonicModeNewBtn">new</button>
                   <button type="button" class="nc-btn" id="stonicModeClassicBtn">classic</button>
                 </div>
-                <div class="assistant-title" id="stonicStagePersonaTitle">ANIA // HOLOGRAM (WAVES)</div>
+                <div class="assistant-title" id="stonicStagePersonaTitle">COOPER // HOLOGRAM (WAVES)</div>
                 <div class="assistant-hint">Tap stage to speak</div>
               </div>
 
@@ -225,7 +227,7 @@
               </div>
               <div class="stonic-vhub-prompts">
                 <div class="stonic-vhub-heading">What do you want to see?</div>
-                <div class="stonic-vhub-sub">Ask out loud or click below. Stonic draws it here as it explains.</div>
+                <div class="stonic-vhub-sub">Ask out loud or click below. Cooper draws it here as it explains.</div>
                 <div class="stonic-vhub-list">
                   <button type="button" class="vhub-prompt-row" data-vhub-prompt="Draw a SpaceX Starship blueprint">
                     <span class="p-num">01</span><span>Draw a SpaceX Starship blueprint</span>
@@ -893,11 +895,11 @@
     </div>
   </div>
 
-  <!-- ── STONIC / BIOMETRIC GATE — SEC-01 IDENTITY CHECKPOINT ── -->
+  <!-- ── COOPER / BIOMETRIC GATE — SEC-01 IDENTITY CHECKPOINT ── -->
   <div id="biometricLockScreen" class="lock-screen sec01-gate hidden">
     <div class="sec01-shell">
       <div class="sec01-topbar">
-        <span class="sec01-brand">STONIC / BIOMETRIC GATE</span>
+        <span class="sec01-brand">COOPER / BIOMETRIC GATE</span>
         <span class="sec01-checkpoint">SEC-01 IDENTITY CHECKPOINT</span>
         <span class="sec01-armed">SYS:ARMED</span>
       </div>
@@ -1137,7 +1139,7 @@
       <div class="stonic-conductor-bar">
         <div class="stonic-conductor-input-wrap">
           <span class="conductor-tag">CONDUCTOR</span>
-          <input type="text" id="stonicConductorInput" placeholder="Tell Jarvis/Ania what job to run or delegate across the 6 departments…" />
+          <input type="text" id="stonicConductorInput" placeholder="Tell Cooper what job to run or delegate across the 6 departments…" />
           <button type="button" class="stonic-run-sop-btn" id="stonicConductorDelegateBtn">⚡ Route &amp; Delegate</button>
         </div>
         <div class="stonic-stats-row" id="stonicCompanyStatsSummary"></div>
@@ -1263,7 +1265,7 @@
           <div class="char-preview-holo">
             <div class="preview-holo-glow"></div>
           </div>
-          <h4 id="charPreviewTitle">Assistant (Ania)</h4>
+          <h4 id="charPreviewTitle">Assistant (Cooper)</h4>
           <div class="char-preview-sub" id="charPreviewTagline">Always on it</div>
           <p class="char-preview-desc" id="charPreviewDesc">Sharp, proactive executive conductor over all 6 AI company departments.</p>
           <div class="char-preview-badges">
@@ -1276,18 +1278,61 @@
     </div>
   </div>
 
-  <!-- ── STONIC "CHOOSE HER LOOK" 3D PEDESTAL CAROUSEL MODAL (ania-ui-4.jpg) ── -->
+  <!-- ── COOPER "CHOOSE HER LOOK" 3D PEDESTAL CAROUSEL MODAL ── -->
   <div id="stonicLookModal" class="modal stonic-modal hidden">
     <div class="modal-card stonic-look-stage-card">
       <div class="stonic-modal-head">
         <div>
           <div class="stonic-kicker">HOLOGRAPHIC AVATAR PROJECTION</div>
-          <h3>Choose her look</h3>
+          <h3>Choose Cooper's Hologram Look</h3>
         </div>
         <button type="button" class="history-panel-close" data-close-stonic-modal="stonicLookModal">×</button>
       </div>
       <div class="stonic-look-floor-grid"></div>
       <div id="stonicLookPedestalTrack" class="stonic-pedestal-track"></div>
+    </div>
+  </div>
+
+  <!-- ── COOPER SELF-CORE, DIAGNOSTICS & SELF-UPGRADE ENGINE MODAL ── -->
+  <div id="cooperSelfCoreModal" class="modal stonic-modal hidden">
+    <div class="modal-card stonic-modal-xl">
+      <div class="stonic-modal-head">
+        <div>
+          <div class="stonic-kicker">COOPER SELF-AWARENESS // OS COMPATIBILITY, DIAGNOSTICS &amp; SELF-UPGRADE</div>
+          <h3>Cooper Self-Core Inspector (Windows 10 &amp; Windows 11 Compatible)</h3>
+        </div>
+        <div class="stonic-modal-head-right">
+          <button type="button" class="stonic-mini-btn cyan" id="cooperRefreshSelfCoreBtn">↻ Run Self-Diagnostic</button>
+          <button type="button" class="history-panel-close" data-close-stonic-modal="cooperSelfCoreModal">×</button>
+        </div>
+      </div>
+
+      <div id="cooperSelfStatusSummary" class="stonic-stats-row" style="margin-bottom:14px;"></div>
+
+      <div class="stonic-hub-columns">
+        <div class="stonic-hub-main">
+          <h4 style="margin:0 0 8px 0;color:#00f3ff;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;">Active Subsystems &amp; Recent Code Additions</h4>
+          <div id="cooperSelfSubsystemsList" class="stonic-sop-list" style="max-height:220px;overflow-y:auto;margin-bottom:14px;"></div>
+          <h4 style="margin:0 0 8px 0;color:#10b981;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;">Recently Added / Modified Files in Cooper</h4>
+          <div id="cooperSelfRecentFilesList" class="stonic-sop-list" style="max-height:200px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="stonic-hub-side">
+          <div class="stonic-side-title">GUIDED SELF-UPGRADE ENGINE (AUTO-BACKUP + SYNTAX CHECK)</div>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Target File Path (relative to content-os)</label>
+            <input type="text" id="selfUpgradeFilePath" placeholder="e.g. server/ai/companyEngine.js" />
+            <label>Upgrade Description (logged to brain/MEMORY.md)</label>
+            <input type="text" id="selfUpgradeDesc" placeholder="Describe what upgrade you are making" />
+            <label>Exact Target Code to Replace</label>
+            <textarea id="selfUpgradeTargetText" rows="3" placeholder="Exact existing code snippet..."></textarea>
+            <label>Replacement Code</label>
+            <textarea id="selfUpgradeReplacementText" rows="3" placeholder="Upgraded code snippet..."></textarea>
+            <button type="button" class="stonic-run-sop-btn" id="cooperSelfUpgradeSubmitBtn">⚡ Verify Syntax &amp; Apply Self-Upgrade</button>
+            <div id="cooperSelfUpgradeResult" class="hint">Backups are saved in storage/self-backups/ before applying.</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

@@ -69,7 +69,7 @@ export async function fetchCompanyOverview() {
 }
 
 function renderHeaderCharacterBadge() {
-  const char = state.overview?.activeCharacter || { name: "Ania", role: "Executive Conductor", voice_name: "Aoede" };
+  const char = state.overview?.activeCharacter || { name: "Cooper", role: "Executive Conductor", voice_name: "Aoede" };
   const badgeName = document.getElementById("stonicActiveCharName");
   const badgeLook = document.getElementById("stonicActiveLookTag");
   const stageTitle = document.getElementById("stonicStagePersonaTitle");
@@ -1224,6 +1224,39 @@ function wireCockpitEvents() {
     renderAgentHubModal();
     openStonicModal("stonicAgentHubModal");
   });
+  document.getElementById("stonicTopSelfCoreBtn")?.addEventListener("click", () => {
+    renderCooperSelfCoreModal();
+    openStonicModal("cooperSelfCoreModal");
+  });
+  document.getElementById("cooperRefreshSelfCoreBtn")?.addEventListener("click", () => {
+    renderCooperSelfCoreModal();
+  });
+  document.getElementById("cooperSelfUpgradeSubmitBtn")?.addEventListener("click", async () => {
+    const filePath = document.getElementById("selfUpgradeFilePath")?.value?.trim();
+    const description = document.getElementById("selfUpgradeDesc")?.value?.trim();
+    const targetText = document.getElementById("selfUpgradeTargetText")?.value || "";
+    const replacementText = document.getElementById("selfUpgradeReplacementText")?.value || "";
+    const resEl = document.getElementById("cooperSelfUpgradeResult");
+    if (!filePath || !targetText) {
+      return showToast("Target file path and target code snippet are required", "error");
+    }
+    try {
+      const res = await fetch("/api/self/upgrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filePath, description, targetText, replacementText }),
+      });
+      const out = await res.json();
+      if (!res.ok || !out.ok) throw new Error(out.error || "Self-upgrade failed");
+      if (resEl) resEl.textContent = `✓ ${out.message} (Backup: ${out.backupFile})`;
+      showToast(out.message);
+      await renderCooperSelfCoreModal();
+      await fetchCompanyOverview();
+    } catch (err) {
+      if (resEl) resEl.textContent = `✕ ${err.message}`;
+      showToast(err.message, "error");
+    }
+  });
   document.getElementById("stonicTopLookBtn")?.addEventListener("click", () => {
     renderLookCarouselModal();
     openStonicModal("stonicLookModal");
@@ -1431,6 +1464,60 @@ function wireCockpitEvents() {
       closeStonicModal(btn.getAttribute("data-close-stonic-modal"));
     });
   });
+}
+
+async function renderCooperSelfCoreModal() {
+  const summaryEl = document.getElementById("cooperSelfStatusSummary");
+  const subEl = document.getElementById("cooperSelfSubsystemsList");
+  const filesEl = document.getElementById("cooperSelfRecentFilesList");
+  if (!summaryEl || !subEl || !filesEl) return;
+
+  try {
+    const [statusRes, exploreRes] = await Promise.all([
+      fetch("/api/self/status"),
+      fetch("/api/self/explore?limit=15"),
+    ]);
+    const status = await statusRes.json();
+    const explore = await exploreRes.json();
+
+    summaryEl.innerHTML = `
+      <span class="stonic-stat-chip cyan">IDENTITY: <b>${status.identity?.name || "Cooper"} (${status.identity?.version || "v3.1.24"})</b></span>
+      <span class="stonic-stat-chip green">CONDITION: <b>${status.condition || "HEALTHY"} (${status.coreFileIntegrity?.integrityPercent || 100}% Core Files)</b></span>
+      <span class="stonic-stat-chip">OS: <b>${status.os?.detectedOs || "Win 10/11"} · Win10: ${status.os?.windows10Compatible ? "YES" : "NO"} · Win11: ${status.os?.windows11Compatible ? "YES" : "NO"}</b></span>
+      <span class="stonic-stat-chip">DB: <b>${status.database?.companySops || 23} SOPs · ${status.database?.memories || 0} Memories</b></span>
+    `;
+
+    subEl.innerHTML = (explore.subsystems || [])
+      .map(
+        (s) => `
+        <div class="stonic-sop-card">
+          <div class="sop-card-top">
+            <div>
+              <span class="sop-arch-badge">${s.status.toUpperCase()}</span>
+              <strong class="sop-card-title">${s.name}</strong>
+            </div>
+            <span class="sop-autonomy-badge autonomous">${s.id}</span>
+          </div>
+          <p class="sop-card-purpose">${s.capabilities}</p>
+          <div class="sop-card-meta"><span>Files: <code>${(s.files || []).join(", ")}</code></span></div>
+        </div>`
+      )
+      .join("");
+
+    filesEl.innerHTML = (explore.recentFiles || [])
+      .map(
+        (f) => `
+        <div class="stonic-sop-card" style="padding:8px 12px;">
+          <div class="sop-card-top">
+            <strong class="sop-card-title"><code>${f.path}</code></strong>
+            <span class="sop-autonomy-badge">${(f.sizeBytes / 1024).toFixed(1)} KB · ${f.modifiedAt?.slice(0, 19).replace("T", " ")}</span>
+          </div>
+        </div>`
+      )
+      .join("");
+  } catch (err) {
+    summaryEl.innerHTML = `<span class="stonic-stat-chip">Self-Core check error: ${err.message}</span>`;
+  }
 }
 
 // ── Boot Stonic Cockpit ──────────────────────────────────────────────────────

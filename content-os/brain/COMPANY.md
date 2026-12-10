@@ -2,7 +2,7 @@
 
 ```text
 YOU (Operator / Founder)
- └─ ANIA / COOPER (Layer 4 Conductor over all Department Agents)
+ └─ COOPER (Layer 4 Conductor over all Department Agents)
      ├─ 01. Agentic OS   (Groundskeepers & Cockpit Runner)
      ├─ 02. Content      (Scout → Teardown → Script → Produce → Publish → Convert)
      ├─ 03. Sales        (Lead Logger → Prospect Prep → Pipeline Review)

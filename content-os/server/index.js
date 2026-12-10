@@ -81,6 +81,12 @@ import {
   getAuthStatus, isSystemLocked, lockSystem, unlockWithFace, unlockWithPin,
   triggerOpenBiometricPortal, getCurrentOperator, listEnrolledOperators,
 } from "./system/security.js";
+import {
+  inspectSelfCondition,
+  exploreSelfAdditions,
+  readSelfSourceFile,
+  applySelfUpgrade,
+} from "./system/selfEvolution.js";
 
 recoverStaleJobs();
 
@@ -1110,6 +1116,33 @@ app.put("/api/leads/:id", (req, res) => {
 app.delete("/api/leads/:id", (req, res) => {
   deleteSalesLead(req.params.id);
   ok(res, { ok: true });
+});
+
+// ── Cooper Self-Awareness, Self-Exploration, Diagnostics & Guided Self-Upgrade ──
+app.get("/api/self/status", (_req, res) => {
+  ok(res, inspectSelfCondition());
+});
+
+app.get("/api/self/explore", (req, res) => {
+  ok(res, exploreSelfAdditions({ limit: Number(req.query.limit) || 20 }));
+});
+
+app.get("/api/self/source", (req, res) => {
+  const result = readSelfSourceFile({
+    filePath: req.query.file || req.query.filePath || "",
+    startLine: req.query.start || req.query.startLine || 1,
+    endLine: req.query.end || req.query.endLine || 200,
+    search: req.query.search || "",
+  });
+  if (result.error) return fail(res, 400, result.error);
+  ok(res, result);
+});
+
+app.post("/api/self/upgrade", (req, res) => {
+  const result = applySelfUpgrade(req.body || {});
+  if (result.error) return fail(res, 400, result.error);
+  broadcastGlobal({ type: "cooper:self-upgraded", upgrade: result });
+  ok(res, result);
 });
 
 app.get("/admin", (_req, res) => res.sendFile(join(ROOT_DIR, "public", "admin.html")));

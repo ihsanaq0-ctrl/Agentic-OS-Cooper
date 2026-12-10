@@ -14,6 +14,11 @@ import {
   delegateViaConductor,
   switchCharacterOrLook,
 } from "../server/ai/companyEngine.js";
+import {
+  inspectSelfCondition,
+  exploreSelfAdditions,
+  readSelfSourceFile,
+} from "../server/system/selfEvolution.js";
 
 test("DiagramGenerator produces valid SVG without syntax typos", async () => {
   const res = await generateDiagram({
@@ -93,15 +98,17 @@ test("Desktop controller windowControl rejects unknown windows and handles cross
   assert.equal(volRes.ok, true);
 });
 
-test("AI Company Map seeds 6 departments, 23 5-part SOPs, 9 characters, and Shared Brain Vault", () => {
+test("AI Company Map seeds 6 departments, 23 5-part SOPs, 9 Cooper characters, and Shared Brain Vault", () => {
   const overview = getCompanyOverview();
   assert.equal(overview.departments.length, 6);
   assert.ok(overview.sops.length >= 23);
   assert.ok(overview.characters.length >= 9);
   assert.equal(overview.hologramLooks.length, 4);
+  assert.ok(overview.conductor.name.includes("Cooper"), "Conductor identity must be Cooper");
 
   const brain = getBrainFiles();
   assert.ok(brain.soul.includes("SOUL.md"));
+  assert.ok(brain.soul.includes("Cooper"), "SOUL.md must identify Cooper");
   assert.ok(brain.memory.includes("MEMORY.md"));
   assert.ok(brain.company.includes("COMPANY.md"));
 });
@@ -131,7 +138,33 @@ test("Layer 4 Conductor delegates tasks and Character Switcher updates SOUL.md",
   assert.equal(switched.activeCharacter.id, "cooper-conductor");
   assert.equal(switched.activeLook, "classic");
 
-  // Restore Ania Assistant default
-  switchCharacterOrLook({ characterId: "assistant", look: "waves" });
+  // Restore Cooper Chief of Staff default
+  const restored = switchCharacterOrLook({ characterId: "assistant", look: "waves" });
+  assert.ok(restored.activeCharacter.name.includes("Cooper"));
+});
+
+test("Cooper Self-Awareness, Windows 10/11 compatibility diagnostics, and Self-Exploration engine work", () => {
+  const status = inspectSelfCondition();
+  assert.equal(status.ok, true);
+  assert.equal(status.identity.name, "Cooper");
+  assert.equal(status.os.windows10Compatible, true);
+  assert.equal(status.os.windows11Compatible, true);
+  assert.equal(status.condition, "HEALTHY");
+
+  const explored = exploreSelfAdditions({ limit: 10 });
+  assert.equal(explored.ok, true);
+  assert.ok(explored.subsystemsCount >= 7);
+  assert.ok(Array.isArray(explored.recentFiles));
+  assert.ok(explored.recentFiles.length > 0);
+
+  const src = readSelfSourceFile({
+    filePath: "server/system/selfEvolution.js",
+    startLine: 1,
+    endLine: 30,
+    search: "Cooper",
+  });
+  assert.equal(src.ok, true);
+  assert.ok(src.content.includes("Cooper"));
+  assert.ok(src.matches.length > 0);
 });
 
